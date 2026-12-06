@@ -1,0 +1,126 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+import type { Story } from '../types';
+
+/// Ek message. r: 'u' = user, 'a' = AI.
+export type Msg = { id: string; r: 'a' | 'u'; t: string; ts: number };
+export type Chat = { messages: Msg[]; updated: number };
+export type ChatMap = Record<string, Chat>;
+
+export const MSG_MAX = 400;
+export const COIN_COST = 10;
+
+const KEY = 'kc.chats.v1';
+
+/// Phone (ya browser) me save ki hui chats padho.
+export async function loadChats(): Promise<ChatMap> {
+  try {
+    const raw = await AsyncStorage.getItem(KEY);
+    if (!raw) return {};
+    const j = JSON.parse(raw);
+    return j && typeof j === 'object' ? (j as ChatMap) : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+export async function saveChats(c: ChatMap): Promise<void> {
+  try {
+    await AsyncStorage.setItem(KEY, JSON.stringify(c));
+  } catch (e) {
+    // save na ho paye to app chalti rahe
+  }
+}
+
+export const rid = (): string =>
+  'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+/// Chat ka aakhri asli message.
+export const lastMsgOf = (c: Chat): Msg | undefined =>
+  [...c.messages].reverse().find((m) => !!m.t);
+
+/// Jin kahaniyon me chat shuru ho chuki hai (sabse nayi pehle) — Home ke "Chat jaari rakho" ke liye.
+export function continueList(stories: Story[], chats: ChatMap): Story[] {
+  return stories
+    .filter((s) => chats[s.id] && chats[s.id].messages.length > 0)
+    .sort((a, b) => (chats[b.id].updated || 0) - (chats[a.id].updated || 0));
+}
+
+/// Chats list ke liye: sabse purani pehle, sabse nayi aakhir me (index.html jaisa).
+export function chatRows(stories: Story[], chats: ChatMap, q: string): Story[] {
+  const t = q.trim().toLowerCase();
+  return continueList(stories, chats)
+    .filter((s) => {
+      if (!t) return true;
+      const last = lastMsgOf(chats[s.id]);
+      return (s.title + ' ' + (last ? last.t : '')).toLowerCase().includes(t);
+    })
+    .sort((a, b) => (chats[a.id].updated || 0) - (chats[b.id].updated || 0));
+}
+
+export function fmtChatDate(ts: number, now: Date = new Date()): string {
+  const d = new Date(ts);
+  if (d.toDateString() === now.toDateString()) return 'Today';
+  const y = new Date(now);
+  y.setDate(now.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return 'Yesterday';
+  return d.getMonth() + 1 + '/' + d.getDate() + '/' + d.getFullYear();
+}
+
+export function previewOf(c: Chat): string {
+  const last = lastMsgOf(c);
+  if (!last) return '';
+  return (
+    (last.r === 'u' ? 'Tum: ' : '') +
+    last.t.replace(/\*/g, '').replace(/\s+/g, ' ').trim().slice(0, 120)
+  );
+}
+
+/// Naya user message jodo (chat na ho to bana do). Purani chats ko chhedta nahi.
+export function addUserMessage(
+  chats: ChatMap,
+  storyId: string,
+  text: string,
+  now: number = Date.now(),
+): ChatMap {
+  const t = text.trim().slice(0, MSG_MAX);
+  if (!t) return chats;
+  const c = chats[storyId] || { messages: [], updated: 0 };
+  const msg: Msg = { id: rid(), r: 'u', t, ts: now };
+  return { ...chats, [storyId]: { messages: [...c.messages, msg], updated: now } };
+}
+
+export type Seg = { text: string; em: boolean };
+
+/// index.html ke fmt() jaisa: *...* ke beech ka hissa narration (italic) banta hai.
+/// Adhoora star apne aap band ho jata hai.
+export function fmtSegments(raw: string): Seg[] {
+  const src = String(raw || '').trim().replace(/\*{2,}/g, '*');
+  const parts = src.split(/(\n\s*\n)/);
+  const out: Seg[] = [];
+  parts.forEach((p0, i) => {
+    let p = p0;
+    if (i % 2 === 1 || p.indexOf('*') < 0) {
+      if (p) out.push({ text: p, em: false });
+      return;
+    }
+    if ((p.match(/\*/g) || []).length % 2 === 1) {
+      if (p.endsWith('*')) {
+        p = p.startsWith('*') ? p.slice(0, -1).replace(/\s+$/, '') : '*' + p;
+      } else {
+        p += '*';
+      }
+    }
+    const re = /\*([^*]+)\*/g;
+    let last = 0;
+    let m: RegExpExecArray | null = re.exec(p);
+    while (m !== null) {
+      if (m.index > last) out.push({ text: p.slice(last, m.index), em: false });
+      out.push({ text: m[1], em: true });
+      last = m.index + m[0].length;
+      m = re.exec(p);
+    }
+    if (last < p.length) out.push({ text: p.slice(last), em: false });
+  });
+  return out;
+}
