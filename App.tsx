@@ -5,13 +5,22 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { BottomNav, NavKey } from './src/components/Chrome';
 import {
+  addUserMessage,
+  ChatMap,
+  continueList,
+  loadChats,
+  saveChats,
+} from './src/data/chats';
+import {
   Content,
   EMPTY_CONTENT,
   loadContent,
   mergeStories,
 } from './src/data/stories';
+import { ChatScreen } from './src/screens/ChatScreen';
+import { ChatsScreen } from './src/screens/ChatsScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
-import { StoryScreen } from './src/screens/StoryScreen';
+import { SearchScreen } from './src/screens/SearchScreen';
 import { palette, ThemeContext } from './src/theme';
 import type { Story } from './src/types';
 
@@ -26,16 +35,20 @@ function ComingSoon({ title }: { title: string }) {
   );
 }
 
+const USER_NAME = 'Tum';
+
 export default function App() {
   const colors = palette.dark;
   const [content, setContent] = useState<Content>(EMPTY_CONTENT);
   const [refreshing, setRefreshing] = useState(false);
+  const [chats, setChats] = useState<ChatMap>({});
   const [nav, setNav] = useState<NavKey>('home');
   const [openId, setOpenId] = useState<string | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
 
   const stories = useMemo(() => mergeStories(content), [content]);
   const opened = openId ? stories.find((s) => s.id === openId) || null : null;
+  const started = useMemo(() => continueList(stories, chats), [stories, chats]);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -46,6 +59,18 @@ export default function App() {
   useEffect(() => {
     loadContent().then(setContent);
   }, []);
+
+  // Chats phone me save rehti hain
+  const chatsLoaded = useRef(false);
+  useEffect(() => {
+    loadChats().then((c) => {
+      chatsLoaded.current = true;
+      setChats(c);
+    });
+  }, []);
+  useEffect(() => {
+    if (chatsLoaded.current) saveChats(chats);
+  }, [chats]);
 
   // Android ka back button
   useEffect(() => {
@@ -104,7 +129,7 @@ export default function App() {
     return () => w.removeEventListener('popstate', onPop);
   }, []);
 
-  // App ke andar wala back (kahani ke page ka teer)
+  // App ke andar wala back (chat ke page ka teer)
   const goBack = () => {
     const w: any = globalThis;
     if (Platform.OS === 'web' && w.history && w.history.length > 1) {
@@ -115,33 +140,62 @@ export default function App() {
   };
 
   const open = (s: Story) => setOpenId(s.id);
+  const sendMessage = (id: string, text: string) =>
+    setChats((prev) => addUserMessage(prev, id, text));
+  const toProfile = () => setProfileOpen(true);
 
   let screen: React.ReactNode;
   let showNav = true;
   if (opened) {
-    screen = <StoryScreen story={opened} onBack={goBack} />;
+    screen = (
+      <ChatScreen
+        story={opened}
+        chat={chats[opened.id]}
+        userName={USER_NAME}
+        onBack={goBack}
+        onSend={(t) => sendMessage(opened.id, t)}
+      />
+    );
     showNav = false;
   } else if (profileOpen) {
     screen = <ComingSoon title="Profile" />;
     showNav = false;
   } else if (nav === 'search') {
-    screen = <ComingSoon title="Search" />;
+    screen = (
+      <SearchScreen
+        stories={stories}
+        coins={0}
+        onOpen={open}
+        onCoins={toProfile}
+        onProfile={toProfile}
+      />
+    );
   } else if (nav === 'chats') {
-    screen = <ComingSoon title="Aapki chats" />;
+    screen = (
+      <ChatsScreen
+        stories={stories}
+        chats={chats}
+        coins={0}
+        unread={{}}
+        onOpen={open}
+        onCoins={toProfile}
+        onProfile={toProfile}
+      />
+    );
   } else {
     screen = (
       <HomeScreen
         stories={stories}
         pop={{}}
-        continueList={[]}
+        continueList={started}
         coins={0}
         refreshing={refreshing}
         onRefresh={refresh}
         onOpen={open}
         onSearch={() => setNav('search')}
         onChats={() => setNav('chats')}
-        onCoins={() => setProfileOpen(true)}
-        onProfile={() => setProfileOpen(true)}
+        onCoins={toProfile}
+        onProfile={toProfile}
       />
     );
   }
