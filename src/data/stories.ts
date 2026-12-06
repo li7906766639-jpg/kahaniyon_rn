@@ -1,0 +1,97 @@
+import { CONFIG } from '../config';
+import type { Story } from '../types';
+import { BASE_STORIES } from './baseStories';
+
+/// Creator (content.json) se aane wala badlav.
+export type Content = {
+  edits: Record<string, Partial<Story>>;
+  custom: Story[];
+};
+
+export const EMPTY_CONTENT: Content = { edits: {}, custom: [] };
+
+export const BLANK = {
+  price: 0,
+  images: [] as string[],
+  avatar: '',
+  openImage: '',
+  about: '',
+  opening: '',
+  persona: '',
+  premise: '',
+  sub: '',
+  genre: 'Roleplay',
+  note: '',
+  rules: '',
+  gender: '',
+  createdAt: 0,
+};
+
+/// Apni website se content.json laata hai (jaise index.html laati hai).
+export async function loadContent(): Promise<Content> {
+  try {
+    const url = CONFIG.siteUrl + 'content.json?t=' + Date.now();
+    const r = await fetch(url);
+    if (!r.ok) return EMPTY_CONTENT;
+    const j = await r.json();
+    return { edits: j.edits || {}, custom: j.custom || [] };
+  } catch (e) {
+    return EMPTY_CONTENT;
+  }
+}
+
+/// index.html ke allStories() jaisa: app ki kahaniyan + creator ke badlav + nayi kahaniyan.
+export function mergeStories(content: Content): Story[] {
+  const out: Story[] = BASE_STORIES.map(
+    (b) => ({ ...b, ...(content.edits[b.id] || {}) }) as Story,
+  );
+  const map = new Map<string, Story>();
+  (content.custom || []).forEach((s) => {
+    map.set(s.id, { ...BLANK, ...s } as Story);
+  });
+  return out.concat(Array.from(map.values()));
+}
+
+export type Genre = { id: string; label: string; alias: string[] };
+
+export const GENRES: Genre[] = [
+  { id: 'fantasy', label: 'Fantasy', alias: ['fantasy', 'fentasy', 'fantsy', 'magic', 'jadu', 'jaadu'] },
+  { id: 'romance', label: 'Romance', alias: ['romance', 'romantic', 'romans', 'pyaar', 'pyar', 'piyar', 'mohabbat', 'mohabat', 'ishq', 'love', 'prem'] },
+  { id: 'horror', label: 'Horror', alias: ['horror', 'horrar', 'horor', 'bhoot', 'bhoothiya', 'bhootiya', 'darawna', 'scary', 'haunted', 'ghost', 'pishach', 'haweli', 'haveli'] },
+  { id: 'crime', label: 'Crime', alias: ['crime', 'suspense', 'thriller', 'detective', 'mystery', 'police', 'murder', 'khoon', 'jasoos', 'mafia'] },
+];
+
+export const inGenre = (s: Story, g: Genre): boolean => {
+  const hay = [s.genre, s.title, s.sub].join(' ').toLowerCase();
+  return g.alias.some((a) => hay.includes(a));
+};
+
+export const TABS: { key: string; label: string }[] = [
+  { key: 'foryou', label: 'For you' },
+  { key: 'new', label: 'New' },
+  { key: 'top', label: 'Top 10' },
+  { key: 'story', label: 'Story' },
+  ...GENRES.map((g) => ({ key: 'g_' + g.id, label: g.label })),
+];
+
+export type PopMap = Record<string, number>;
+
+export const sortNew = (L: Story[]): Story[] =>
+  [...L].sort(
+    (a, b) =>
+      (b.createdAt || 0) - (a.createdAt || 0) ||
+      (b.isNew ? 1 : 0) - (a.isNew ? 1 : 0),
+  );
+
+export const sortPop = (L: Story[], pop: PopMap): Story[] =>
+  [...L].sort(
+    (a, b) =>
+      (pop[b.id] || 0) - (pop[a.id] || 0) ||
+      (a.rank || 999) - (b.rank || 999),
+  );
+
+export function fmtN(n: number): string {
+  if (n >= 1e6) return (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M';
+  if (n >= 1e3) return (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'K';
+  return String(n);
+}
