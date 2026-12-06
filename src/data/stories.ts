@@ -95,3 +95,15 @@ export function fmtN(n: number): string {
   if (n >= 1e3) return (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'K';
   return String(n);
 }
+
+/// Search: naam, genre, sub-title ya character ke naam me dhundta hai (index.html jaisa).
+export function searchStories(list: Story[], q: string): Story[] {
+  const t = q.trim().toLowerCase();
+  return list.filter(
+    (s) =>
+      !t ||
+      (s.title + ' ' + s.genre + ' ' + s.sub + ' ' + s.hero)
+        .toLowerCase()
+        .includes(t),
+  );
+}
