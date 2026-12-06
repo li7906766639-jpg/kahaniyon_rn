@@ -13,6 +13,9 @@ export const palette = {
     gold: '#e7c26b',
     red: '#e5322d',
     redDim: '#7a1f1d',
+    ai: '#242830',
+    aiText: '#f1eeea',
+    em: '#a9aebb',
   },
   light: {
     bg: '#f6f3ee',
@@ -25,6 +28,9 @@ export const palette = {
     gold: '#8a5d00',
     red: '#e5322d',
     redDim: '#7a1f1d',
+    ai: '#e6e9ef',
+    aiText: '#1b1a19',
+    em: '#5d6270',
   },
 };
 
