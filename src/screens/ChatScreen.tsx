@@ -1,0 +1,286 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+
+import { Coin } from '../components/Chrome';
+import { Cover, CoverTitle } from '../components/Cover';
+import { RichText } from '../components/RichText';
+import { Chat, COIN_COST, MSG_MAX } from '../data/chats';
+import { useColors } from '../theme';
+import type { Story } from '../types';
+
+type Props = {
+  story: Story;
+  chat: Chat | undefined;
+  userName: string;
+  onBack: () => void;
+  onSend: (text: string) => void;
+};
+
+/// Kahani ki "About" wali card: photos ya poster, kahani ka text, kitne coin lagenge.
+function AboutCard({ story, innerWidth }: { story: Story; innerWidth: number }) {
+  const c = useColors();
+  const shotW = Math.round(innerWidth * 0.46);
+  const shotH = Math.round(shotW * 1.12);
+  const imgs = story.images || [];
+  return (
+    <View style={[styles.about, { backgroundColor: c.surface, borderColor: c.line }]}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        {imgs.length ? (
+          imgs.map((u, i) => (
+            <Image
+              key={i}
+              source={{ uri: u }}
+              style={{
+                width: shotW,
+                height: shotH,
+                borderRadius: 16,
+                marginRight: 10,
+                backgroundColor: c.surface2,
+              }}
+            />
+          ))
+        ) : (
+          <Cover
+            story={story}
+            style={{
+              width: shotW,
+              height: shotH,
+              borderRadius: 16,
+              paddingVertical: 14,
+              paddingHorizontal: 12,
+            }}
+          >
+            <CoverTitle story={story} titleSize={26} subSize={12.5} />
+          </Cover>
+        )}
+      </ScrollView>
+      <Text style={[styles.h3, { color: c.text }]}>About story</Text>
+      <Text style={[styles.aboutP, { color: c.text }]}>
+        {story.about || story.premise || story.sub}
+      </Text>
+      <View style={[styles.price, { backgroundColor: c.surface2 }]}>
+        <Coin size={26} />
+        <Text style={[styles.priceT, { color: c.muted }]}>{`${COIN_COST}/message`}</Text>
+      </View>
+    </View>
+  );
+}
+
+export function ChatScreen({ story, chat, userName, onBack, onSend }: Props) {
+  const c = useColors();
+  const { width: W } = useWindowDimensions();
+  const [text, setText] = useState('');
+  const scroller = useRef<ScrollView>(null);
+
+  const messages = chat ? chat.messages.filter((m) => !!m.t) : [];
+  const opening = (story.opening || '').replace(/\{user\}/g, userName);
+  const has = text.trim().length > 0;
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (scroller.current) scroller.current.scrollToEnd({ animated: true });
+    }, 60);
+    return () => clearTimeout(t);
+  }, [messages.length]);
+
+  const send = () => {
+    if (!has) return;
+    onSend(text);
+    setText('');
+  };
+
+  return (
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: c.bg }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      {/* upar ki bar */}
+      <View style={[styles.head, { backgroundColor: c.bar, borderBottomColor: c.line }]}>
+        <Pressable accessibilityLabel="Wapas" onPress={onBack} style={styles.back}>
+          <Ionicons name="arrow-back" size={26} color={c.text} />
+        </Pressable>
+        <View style={styles.hav}>
+          <Cover
+            story={story}
+            kind="avatar"
+            symStyle="avatar"
+            style={styles.havCover}
+          />
+          <View style={[styles.dot, { borderColor: c.bar }]} />
+        </View>
+        <View style={styles.who}>
+          <Text numberOfLines={1} style={[styles.whoB, { color: c.text }]}>
+            {story.title}
+          </Text>
+          <Text numberOfLines={1} style={[styles.whoS, { color: c.muted }]}>
+            {`Roleplay · ${story.hero}`}
+          </Text>
+        </View>
+      </View>
+
+      {/* messages */}
+      <ScrollView
+        ref={scroller}
+        style={{ flex: 1 }}
+        contentContainerStyle={styles.body}
+        keyboardShouldPersistTaps="handled"
+      >
+        <Text style={[styles.pw, { color: c.muted }]}>Powered by AI</Text>
+        <AboutCard story={story} innerWidth={W - 32 - 28} />
+        {opening.trim() ? (
+          <View style={styles.row}>
+            <View style={[styles.bub, styles.bubA, { backgroundColor: c.ai }]}>
+              <RichText
+                text={opening}
+                style={[styles.bubT, { color: c.aiText }]}
+                emStyle={{ color: c.em }}
+              />
+            </View>
+          </View>
+        ) : null}
+        {messages.map((m) =>
+          m.r === 'u' ? (
+            <View key={m.id} style={[styles.row, styles.rowU]}>
+              <View style={[styles.bub, styles.bubU, { backgroundColor: c.red }]}>
+                <RichText
+                  text={m.t}
+                  style={[styles.bubT, { color: '#fff' }]}
+                  emStyle={{ opacity: 0.7 }}
+                />
+              </View>
+            </View>
+          ) : (
+            <View key={m.id} style={styles.row}>
+              <View style={[styles.bub, styles.bubA, { backgroundColor: c.ai }]}>
+                <RichText
+                  text={m.t}
+                  style={[styles.bubT, { color: c.aiText }]}
+                  emStyle={{ color: c.em }}
+                />
+              </View>
+            </View>
+          ),
+        )}
+      </ScrollView>
+
+      {/* neeche ka message box */}
+      <View style={[styles.composer, { backgroundColor: c.bg }]}>
+        {messages.length > 0 && messages[messages.length - 1].r === 'u' ? (
+          <Text style={[styles.note, { color: c.muted }]}>
+            AI ka jawab abhi connect nahi hua (login ke baad judega). Aapka message save ho gaya hai.
+          </Text>
+        ) : null}
+        <View style={styles.inputRow}>
+          <View style={[styles.pill, { backgroundColor: c.surface2 }]}>
+            <TextInput
+              value={text}
+              onChangeText={setText}
+              placeholder="Apna message likho"
+              placeholderTextColor={c.muted}
+              multiline
+              maxLength={MSG_MAX}
+              style={[styles.input, { color: c.text }]}
+            />
+          </View>
+          <Pressable
+            accessibilityLabel={has ? 'Bhejo' : 'Bolkar likho'}
+            onPress={send}
+            disabled={!has}
+            style={[
+              styles.round,
+              { backgroundColor: has ? c.red : c.surface2 },
+            ]}
+          >
+            <Ionicons
+              name={has ? 'send' : 'mic'}
+              size={22}
+              color={has ? '#fff' : c.muted}
+            />
+          </Pressable>
+        </View>
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  head: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+  },
+  back: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  hav: { width: 46, height: 46 },
+  havCover: { width: 46, height: 46, borderRadius: 23 },
+  dot: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    width: 13,
+    height: 13,
+    borderRadius: 7,
+    backgroundColor: '#22c55e',
+    borderWidth: 2,
+  },
+  who: { flex: 1, minWidth: 0, paddingLeft: 2 },
+  whoB: { fontSize: 18, fontWeight: '700' },
+  whoS: { fontSize: 14 },
+  body: { padding: 16, gap: 12, paddingBottom: 20 },
+  pw: { textAlign: 'center', fontSize: 16 },
+  about: { borderWidth: 1, borderRadius: 22, padding: 14 },
+  h3: { marginTop: 16, marginHorizontal: 6, marginBottom: 4, fontSize: 22, fontWeight: '600' },
+  aboutP: { marginHorizontal: 6, fontSize: 18, lineHeight: 27 },
+  price: {
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 16,
+    marginBottom: 4,
+    paddingVertical: 8,
+    paddingLeft: 12,
+    paddingRight: 22,
+    borderRadius: 99,
+  },
+  priceT: { fontSize: 18 },
+  row: { flexDirection: 'row' },
+  rowU: { justifyContent: 'flex-end' },
+  bub: { paddingVertical: 14, paddingHorizontal: 16, borderRadius: 20 },
+  bubA: { maxWidth: '88%', borderBottomLeftRadius: 8 },
+  bubU: { maxWidth: '82%', borderBottomRightRadius: 8 },
+  bubT: { fontSize: 17, lineHeight: 26 },
+  composer: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 10 },
+  note: { fontSize: 13, textAlign: 'center', marginBottom: 8 },
+  inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
+  pill: {
+    flex: 1,
+    minWidth: 0,
+    borderRadius: 27,
+    paddingHorizontal: 20,
+    justifyContent: 'center',
+    minHeight: 54,
+  },
+  input: { fontSize: 17, paddingVertical: 14, maxHeight: 120 },
+  round: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
