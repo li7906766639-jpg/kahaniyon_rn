@@ -90,6 +90,20 @@ export function addUserMessage(
   return { ...chats, [storyId]: { messages: [...c.messages, msg], updated: now } };
 }
 
+/// AI ka jawab jodo.
+export function addAiMessage(
+  chats: ChatMap,
+  storyId: string,
+  text: string,
+  now: number = Date.now(),
+): ChatMap {
+  const t = text.trim();
+  if (!t) return chats;
+  const c = chats[storyId] || { messages: [], updated: 0 };
+  const msg: Msg = { id: rid(), r: 'a', t, ts: now };
+  return { ...chats, [storyId]: { messages: [...c.messages, msg], updated: now } };
+}
+
 export type Seg = { text: string; em: boolean };
 
 /// index.html ke fmt() jaisa: *...* ke beech ka hissa narration (italic) banta hai.
