@@ -24,8 +24,16 @@ type Props = {
   story: Story;
   chat: Chat | undefined;
   userName: string;
+  /// AI jawab likh raha hai
+  busy: boolean;
+  /// network slow hone par dobara koshish chal rahi hai
+  retrying: boolean;
+  /// AI ka jawab na aaye to error ka message
+  error: string | null;
   onBack: () => void;
-  onSend: (text: string) => void;
+  onRetry: () => void;
+  /// true = message le liya (box khali kar do), false = nahi liya (text waisa hi rahe)
+  onSend: (text: string) => boolean;
 };
 
 /// Kahani ki "About" wali card: photos ya poster, kahani ka text, kitne coin lagenge.
@@ -78,7 +86,17 @@ function AboutCard({ story, innerWidth }: { story: Story; innerWidth: number }) 
   );
 }
 
-export function ChatScreen({ story, chat, userName, onBack, onSend }: Props) {
+export function ChatScreen({
+  story,
+  chat,
+  userName,
+  busy,
+  retrying,
+  error,
+  onBack,
+  onRetry,
+  onSend,
+}: Props) {
   const c = useColors();
   const { width: W } = useWindowDimensions();
   const [text, setText] = useState('');
@@ -87,18 +105,18 @@ export function ChatScreen({ story, chat, userName, onBack, onSend }: Props) {
   const messages = chat ? chat.messages.filter((m) => !!m.t) : [];
   const opening = (story.opening || '').replace(/\{user\}/g, userName);
   const has = text.trim().length > 0;
+  const canSend = has && !busy;
 
   useEffect(() => {
     const t = setTimeout(() => {
       if (scroller.current) scroller.current.scrollToEnd({ animated: true });
     }, 60);
     return () => clearTimeout(t);
-  }, [messages.length]);
+  }, [messages.length, busy, error]);
 
   const send = () => {
-    if (!has) return;
-    onSend(text);
-    setText('');
+    if (!canSend) return;
+    if (onSend(text)) setText('');
   };
 
   return (
@@ -173,15 +191,43 @@ export function ChatScreen({ story, chat, userName, onBack, onSend }: Props) {
             </View>
           ),
         )}
+        {busy ? (
+          <View style={styles.row}>
+            <View style={[styles.bub, styles.bubA, { backgroundColor: c.ai }]}>
+              <Text style={{ color: c.muted, fontSize: 16 }}>
+                {retrying
+                  ? 'Network slow hai, dobara koshish ho rahi hai...'
+                  : story.hero + ' likh raha hai...'}
+              </Text>
+            </View>
+          </View>
+        ) : null}
+        {error && !busy ? (
+          <View style={styles.row}>
+            <View
+              style={[
+                styles.bub,
+                styles.bubA,
+                { backgroundColor: c.surface, borderColor: c.red, borderWidth: 1 },
+              ]}
+            >
+              <Text style={{ color: c.text, fontSize: 15, lineHeight: 22 }}>{error}</Text>
+              <Pressable
+                accessibilityLabel="Dobara koshish karo"
+                onPress={onRetry}
+                style={[styles.retry, { backgroundColor: c.surface2 }]}
+              >
+                <Text style={{ color: c.text, fontWeight: '600', fontSize: 15 }}>
+                  Dobara koshish karo
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
       </ScrollView>
 
       {/* neeche ka message box */}
       <View style={[styles.composer, { backgroundColor: c.bg }]}>
-        {messages.length > 0 && messages[messages.length - 1].r === 'u' ? (
-          <Text style={[styles.note, { color: c.muted }]}>
-            AI ka jawab abhi connect nahi hua (login ke baad judega). Aapka message save ho gaya hai.
-          </Text>
-        ) : null}
         <View style={styles.inputRow}>
           <View style={[styles.pill, { backgroundColor: c.surface2 }]}>
             <TextInput
@@ -197,16 +243,16 @@ export function ChatScreen({ story, chat, userName, onBack, onSend }: Props) {
           <Pressable
             accessibilityLabel={has ? 'Bhejo' : 'Bolkar likho'}
             onPress={send}
-            disabled={!has}
+            disabled={!canSend}
             style={[
               styles.round,
-              { backgroundColor: has ? c.red : c.surface2 },
+              { backgroundColor: canSend ? c.red : c.surface2 },
             ]}
           >
             <Ionicons
               name={has ? 'send' : 'mic'}
               size={22}
-              color={has ? '#fff' : c.muted}
+              color={canSend ? '#fff' : c.muted}
             />
           </Pressable>
         </View>
@@ -265,7 +311,7 @@ const styles = StyleSheet.create({
   bubU: { maxWidth: '82%', borderBottomRightRadius: 8 },
   bubT: { fontSize: 17, lineHeight: 26 },
   composer: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 10 },
-  note: { fontSize: 13, textAlign: 'center', marginBottom: 8 },
+  retry: { alignSelf: 'flex-start', marginTop: 12, paddingVertical: 10, paddingHorizontal: 16, borderRadius: 99 },
   inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
   pill: {
     flex: 1,
