@@ -1,10 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Platform, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Platform, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
+import { generateReply } from './src/ai/reply';
 import { BottomNav, NavKey } from './src/components/Chrome';
+import { Toast } from './src/components/Toast';
 import {
+  addAiMessage,
   addUserMessage,
   ChatMap,
   continueList,
@@ -12,43 +15,61 @@ import {
   saveChats,
 } from './src/data/chats';
 import {
+  DEFAULT_PROFILE,
+  loadProfile,
+  phoneOk,
+  Profile,
+  saveProfile,
+} from './src/data/profile';
+import {
   Content,
   EMPTY_CONTENT,
   loadContent,
   mergeStories,
 } from './src/data/stories';
+import { AuthProvider, useAuth } from './src/fb/AuthContext';
+import { COIN_COST, getDoc } from './src/fb/rest';
 import { ChatScreen } from './src/screens/ChatScreen';
 import { ChatsScreen } from './src/screens/ChatsScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
+import { ProfileScreen } from './src/screens/ProfileScreen';
 import { SearchScreen } from './src/screens/SearchScreen';
 import { palette, ThemeContext } from './src/theme';
 import type { Story } from './src/types';
 
-/// Jo screens abhi banni baaki hain unki jagah.
-function ComingSoon({ title }: { title: string }) {
-  const c = palette.dark;
-  return (
-    <View style={[styles.soon, { backgroundColor: c.bg }]}>
-      <Text style={[styles.soonT, { color: c.text }]}>{title}</Text>
-      <Text style={[styles.soonS, { color: c.muted }]}>Ye screen agle step me banegi.</Text>
-    </View>
-  );
-}
+type Flags = Record<string, boolean>;
 
-const USER_NAME = 'Tum';
-
-export default function App() {
-  const colors = palette.dark;
+function Main({ toast }: { toast: (msg: string) => void }) {
+  const auth = useAuth();
   const [content, setContent] = useState<Content>(EMPTY_CONTENT);
   const [refreshing, setRefreshing] = useState(false);
   const [chats, setChats] = useState<ChatMap>({});
+  const [profile, setProfile] = useState<Profile>(DEFAULT_PROFILE);
+  const [info, setInfo] = useState<Record<string, any>>({});
   const [nav, setNav] = useState<NavKey>('home');
   const [openId, setOpenId] = useState<string | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [busy, setBusy] = useState<Flags>({});
+  const [retrying, setRetrying] = useState<Flags>({});
+  const [errors, setErrors] = useState<Record<string, string | null>>({});
+  const [unread, setUnread] = useState<Record<string, number>>({});
 
   const stories = useMemo(() => mergeStories(content), [content]);
   const opened = openId ? stories.find((s) => s.id === openId) || null : null;
   const started = useMemo(() => continueList(stories, chats), [stories, chats]);
+  const totalUnread = Object.keys(unread).reduce((n, k) => n + (unread[k] || 0), 0);
+
+  // Taaza value ke liye refs (AI ka kaam beech me chalta hai)
+  const chatsRef = useRef<ChatMap>(chats);
+  const storiesRef = useRef<Story[]>(stories);
+  const openIdRef = useRef<string | null>(openId);
+  const profileRef = useRef<Profile>(profile);
+  const infoRef = useRef<Record<string, any>>(info);
+  const busyRef = useRef<Flags>({});
+  storiesRef.current = stories;
+  openIdRef.current = openId;
+  profileRef.current = profile;
+  infoRef.current = info;
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -58,6 +79,7 @@ export default function App() {
 
   useEffect(() => {
     loadContent().then(setContent);
+    loadProfile().then(setProfile);
   }, []);
 
   // Chats phone me save rehti hain
@@ -65,6 +87,7 @@ export default function App() {
   useEffect(() => {
     loadChats().then((c) => {
       chatsLoaded.current = true;
+      chatsRef.current = c;
       setChats(c);
     });
   }, []);
@@ -72,15 +95,33 @@ export default function App() {
     if (chatsLoaded.current) saveChats(chats);
   }, [chats]);
 
+  // Creator ke global niyam (app/settings) Firebase se
+  const uid = auth.user ? auth.user.uid : '';
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const tok = await auth.getToken();
+        const d = await getDoc('app/settings', tok);
+        if (alive && d) setInfo(d);
+      } catch (e) {
+        // niyam na mile to bhi chat chale
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [uid]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Android ka back button
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (openId) {
-        setOpenId(null);
-        return true;
-      }
       if (profileOpen) {
         setProfileOpen(false);
+        return true;
+      }
+      if (openId) {
+        setOpenId(null);
         return true;
       }
       if (nav !== 'home') {
@@ -93,7 +134,6 @@ export default function App() {
   }, [openId, profileOpen, nav]);
 
   // Web preview me Chrome ka back button bhi app ke andar chale.
-  // (Android app me upar wala BackHandler ye kaam karta hai.)
   const firstNav = useRef(true);
   useEffect(() => {
     if (Platform.OS !== 'web') return;
@@ -129,42 +169,137 @@ export default function App() {
     return () => w.removeEventListener('popstate', onPop);
   }, []);
 
-  // App ke andar wala back (chat ke page ka teer)
+  // App ke andar wala back (teer wala button)
   const goBack = () => {
     const w: any = globalThis;
     if (Platform.OS === 'web' && w.history && w.history.length > 1) {
       w.history.back();
+    } else if (profileOpen) {
+      setProfileOpen(false);
     } else {
       setOpenId(null);
     }
   };
 
-  const open = (s: Story) => setOpenId(s.id);
-  const sendMessage = (id: string, text: string) =>
-    setChats((prev) => addUserMessage(prev, id, text));
+  const open = (s: Story) => {
+    setOpenId(s.id);
+    setUnread((u) => ({ ...u, [s.id]: 0 }));
+  };
   const toProfile = () => setProfileOpen(true);
+
+  /// Chat se pehle ki jaanch (index.html ke gate aur coinOk jaisi). Masla ho to message milta hai.
+  const gate = (): string | null => {
+    if (!auth.ready) return 'Ek second ruko, login check ho raha hai...';
+    if (!auth.user) {
+      setProfileOpen(true);
+      return 'Chat ke liye pehle login karo ya naya account banao';
+    }
+    if (!phoneOk(profile.phone)) {
+      setProfileOpen(true);
+      return 'Chat ke liye sahi phone number daalo (10 ank)';
+    }
+    if (auth.coins == null) return 'Coins load ho rahe hain, ek second ruko...';
+    if (auth.coins < COIN_COST) return 'Coins khatam ho gaye. Coins kharidna agle step me aayega.';
+    return null;
+  };
+
+  const runAi = async (id: string) => {
+    const story = storiesRef.current.find((s) => s.id === id);
+    const chat = chatsRef.current[id];
+    if (!story || !chat || busyRef.current[id]) return;
+    busyRef.current = { ...busyRef.current, [id]: true };
+    setBusy((b) => ({ ...b, [id]: true }));
+    setErrors((e) => ({ ...e, [id]: null }));
+    try {
+      const r = await generateReply(
+        story,
+        chat,
+        { name: profileRef.current.name, info: infoRef.current, getToken: auth.getToken },
+        { onRetry: () => setRetrying((x) => ({ ...x, [id]: true })) },
+      );
+      const next = addAiMessage(chatsRef.current, id, r.text);
+      chatsRef.current = next;
+      setChats(next);
+      if (r.charged) auth.refreshCoins();
+      else auth.spend(COIN_COST);
+      if (openIdRef.current !== id) {
+        setUnread((u) => ({ ...u, [id]: (u[id] || 0) + 1 }));
+      }
+    } catch (e: any) {
+      setErrors((x) => ({
+        ...x,
+        [id]: (e && e.message) || 'Kuch galat ho gaya. Dobara koshish karo.',
+      }));
+    }
+    busyRef.current = { ...busyRef.current, [id]: false };
+    setBusy((b) => ({ ...b, [id]: false }));
+    setRetrying((x) => ({ ...x, [id]: false }));
+  };
+
+  const sendMessage = (id: string, text: string): boolean => {
+    const t = text.trim();
+    if (!t) return false;
+    const problem = gate();
+    if (problem) {
+      toast(problem);
+      return false;
+    }
+    const next = addUserMessage(chatsRef.current, id, t);
+    chatsRef.current = next;
+    setChats(next);
+    runAi(id);
+    return true;
+  };
+
+  const retry = (id: string) => {
+    const problem = gate();
+    if (problem) {
+      toast(problem);
+      return;
+    }
+    runAi(id);
+  };
+
+  const savePro = (p: Profile) => {
+    setProfile(p);
+    profileRef.current = p;
+    saveProfile(p);
+  };
+
+  const coins = auth.coins == null ? 0 : auth.coins;
 
   let screen: React.ReactNode;
   let showNav = true;
-  if (opened) {
+  if (profileOpen) {
+    screen = (
+      <ProfileScreen
+        profile={profile}
+        onSaveProfile={savePro}
+        onBack={goBack}
+        toast={toast}
+      />
+    );
+    showNav = false;
+  } else if (opened) {
     screen = (
       <ChatScreen
         story={opened}
         chat={chats[opened.id]}
-        userName={USER_NAME}
+        userName={profile.name}
+        busy={!!busy[opened.id]}
+        retrying={!!retrying[opened.id]}
+        error={errors[opened.id] || null}
         onBack={goBack}
+        onRetry={() => retry(opened.id)}
         onSend={(t) => sendMessage(opened.id, t)}
       />
     );
-    showNav = false;
-  } else if (profileOpen) {
-    screen = <ComingSoon title="Profile" />;
     showNav = false;
   } else if (nav === 'search') {
     screen = (
       <SearchScreen
         stories={stories}
-        coins={0}
+        coins={coins}
         onOpen={open}
         onCoins={toProfile}
         onProfile={toProfile}
@@ -175,8 +310,8 @@ export default function App() {
       <ChatsScreen
         stories={stories}
         chats={chats}
-        coins={0}
-        unread={{}}
+        coins={coins}
+        unread={unread}
         onOpen={open}
         onCoins={toProfile}
         onProfile={toProfile}
@@ -188,7 +323,7 @@ export default function App() {
         stories={stories}
         pop={{}}
         continueList={started}
-        coins={0}
+        coins={coins}
         refreshing={refreshing}
         onRefresh={refresh}
         onOpen={open}
@@ -201,31 +336,45 @@ export default function App() {
   }
 
   return (
+    <View style={{ flex: 1 }}>
+      {screen}
+      {showNav ? (
+        <BottomNav
+          active={nav}
+          unread={totalUnread}
+          onPress={(k) => {
+            setProfileOpen(false);
+            setNav(k);
+          }}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+export default function App() {
+  const colors = palette.dark;
+  const [msg, setMsg] = useState('');
+  const timer = useRef<any>(null);
+  const toast = useCallback((m: string) => {
+    setMsg(m);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setMsg(''), 3800);
+  }, []);
+
+  return (
     <SafeAreaProvider>
       <ThemeContext.Provider value={colors}>
         <StatusBar style="light" />
-        <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
-          <View style={{ flex: 1 }}>
-            {screen}
-            {showNav ? (
-              <BottomNav
-                active={nav}
-                unread={0}
-                onPress={(k) => {
-                  setProfileOpen(false);
-                  setNav(k);
-                }}
-              />
-            ) : null}
-          </View>
-        </SafeAreaView>
+        <AuthProvider onToast={toast}>
+          <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
+            <View style={{ flex: 1 }}>
+              <Main toast={toast} />
+              <Toast message={msg} />
+            </View>
+          </SafeAreaView>
+        </AuthProvider>
       </ThemeContext.Provider>
     </SafeAreaProvider>
   );
 }
-
-const styles = StyleSheet.create({
-  soon: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  soonT: { fontSize: 26, fontWeight: '700' },
-  soonS: { marginTop: 8, fontSize: 15 },
-});
