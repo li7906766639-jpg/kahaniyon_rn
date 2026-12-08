@@ -19,6 +19,7 @@ type Ctx = {
   coins: number | null;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string) => Promise<void>;
+  signInGoogle: (kind: R.GoogleKind, token: string) => Promise<{ displayName: string }>;
   resetPassword: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
   getToken: () => Promise<string | null>;
@@ -34,6 +35,7 @@ const AuthCtx = createContext<Ctx>({
   coins: null,
   signIn: async () => {},
   signUp: async () => {},
+  signInGoogle: async () => ({ displayName: '' }),
   resetPassword: async () => {},
   signOut: async () => {},
   getToken: async () => null,
@@ -177,6 +179,14 @@ export function AuthProvider({
     },
     [start],
   );
+  const signInGoogle = useCallback(
+    async (kind: R.GoogleKind, token: string) => {
+      const r = await R.signInWithGoogle(kind, token);
+      await start(r.session);
+      return { displayName: r.displayName };
+    },
+    [start],
+  );
   const resetPassword = useCallback(async (email: string) => {
     await R.sendPasswordReset(email.trim());
   }, []);
@@ -200,8 +210,8 @@ export function AuthProvider({
   );
 
   const value = useMemo(
-    () => ({ ready, user, coins, signIn, signUp, resetPassword, signOut, getToken, refreshCoins, spend }),
-    [ready, user, coins, signIn, signUp, resetPassword, signOut, getToken, refreshCoins, spend],
+    () => ({ ready, user, coins, signIn, signUp, signInGoogle, resetPassword, signOut, getToken, refreshCoins, spend }),
+    [ready, user, coins, signIn, signUp, signInGoogle, resetPassword, signOut, getToken, refreshCoins, spend],
   );
 
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;
