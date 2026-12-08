@@ -10,7 +10,7 @@ npx --yes create-expo-app@latest appgen --template blank-typescript --no-install
 
 cd appgen
 npm install
-npx expo install react-native-svg expo-linear-gradient react-native-safe-area-context @expo/vector-icons @react-native-async-storage/async-storage react-dom react-native-web @expo/metro-runtime
+npx expo install react-native-svg expo-linear-gradient react-native-safe-area-context @expo/vector-icons @react-native-async-storage/async-storage @react-native-google-signin/google-signin react-dom react-native-web @expo/metro-runtime
 cd ..
 
 # Aapki files rakho
@@ -40,6 +40,7 @@ e.slug = 'kahaniyon';
 e.web = Object.assign({}, e.web, { bundler: 'metro', output: 'single' });
 e.experiments = Object.assign({}, e.experiments, { baseUrl: '/' + repo });
 e.android = Object.assign({}, e.android, { package: 'com.kahaniyon.app' });
+e.plugins = (e.plugins || []).concat([['@react-native-google-signin/google-signin', { iosUrlScheme: 'com.googleusercontent.apps.kahaniyon' }]]);
 fs.writeFileSync(p, JSON.stringify(j, null, 2));
 NODE
 
