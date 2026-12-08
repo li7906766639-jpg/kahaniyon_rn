@@ -12,6 +12,8 @@ import {
   ChatMap,
   continueList,
   loadChats,
+  removeChat,
+  resetChat,
   saveChats,
 } from './src/data/chats';
 import {
@@ -21,6 +23,8 @@ import {
   Profile,
   saveProfile,
 } from './src/data/profile';
+import { CONFIG } from './src/config';
+import { shareText } from './src/data/share';
 import {
   Content,
   EMPTY_CONTENT,
@@ -28,7 +32,7 @@ import {
   mergeStories,
 } from './src/data/stories';
 import { AuthProvider, useAuth } from './src/fb/AuthContext';
-import { COIN_COST, getDoc } from './src/fb/rest';
+import { addDoc, COIN_COST, getDoc } from './src/fb/rest';
 import { ChatScreen } from './src/screens/ChatScreen';
 import { ChatsScreen } from './src/screens/ChatsScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
@@ -260,6 +264,46 @@ function Main({ toast }: { toast: (msg: string) => void }) {
     runAi(id);
   };
 
+  // ---- teen-dot menu ke kaam ----
+  const restartChat = (id: string) => {
+    const next = resetChat(chatsRef.current, id);
+    chatsRef.current = next;
+    setChats(next);
+    setErrors((e) => ({ ...e, [id]: null }));
+    setUnread((u) => ({ ...u, [id]: 0 }));
+    toast('Kahani restart ho gayi');
+  };
+
+  const deleteChat = (id: string) => {
+    const next = removeChat(chatsRef.current, id);
+    chatsRef.current = next;
+    setChats(next);
+    setErrors((e) => ({ ...e, [id]: null }));
+    setUnread((u) => ({ ...u, [id]: 0 }));
+    toast('Chat delete ho gayi');
+    goBack();
+  };
+
+  const sendReport = async (id: string, reason: string, note: string): Promise<boolean> => {
+    try {
+      const tok = await auth.getToken();
+      await addDoc(
+        'reports',
+        { story: id, reason, note, at: Date.now(), by: auth.user ? auth.user.uid : 'guest' },
+        tok,
+      );
+      return true;
+    } catch (e) {
+      return false;
+    }
+  };
+
+  const shareStory = async (s: Story) => {
+    const r = await shareText(s.title + (s.sub ? ' - ' + s.sub : ''), CONFIG.siteUrl);
+    if (r === 'copied') toast('Link copy ho gaya');
+    else if (r === 'failed') toast('Share nahi ho paya');
+  };
+
   const savePro = (p: Profile) => {
     setProfile(p);
     profileRef.current = p;
@@ -291,6 +335,13 @@ function Main({ toast }: { toast: (msg: string) => void }) {
         error={errors[opened.id] || null}
         onBack={goBack}
         onRetry={() => retry(opened.id)}
+        menuActions={{
+          restart: () => restartChat(opened.id),
+          remove: () => deleteChat(opened.id),
+          report: (reason, note) => sendReport(opened.id, reason, note),
+          share: () => shareStory(opened),
+        }}
+        toast={toast}
         onSend={(t) => sendMessage(opened.id, t)}
       />
     );
