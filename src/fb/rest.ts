@@ -44,6 +44,12 @@ const AUTH_MSG: Record<string, string> = {
   USER_DISABLED: 'Ye account band kar diya gaya hai.',
   OPERATION_NOT_ALLOWED:
     'Email-password login Firebase mein chalu nahi hai. Firebase Console, Authentication, Sign-in method mein Email/Password chalu karo.',
+  INVALID_IDP_RESPONSE:
+    'Google ka login Firebase ne nahi mana. Web client ID sahi hai ya nahi, ye check karo.',
+  INVALID_IDP_RESPONSE_AUDIENCE:
+    'Google ka login Firebase ne nahi mana. Web client ID sahi hai ya nahi, ye check karo.',
+  FEDERATED_USER_ID_ALREADY_LINKED: 'Ye Google account kisi aur account se juda hua hai.',
+  ADMIN_ONLY_OPERATION: 'Firebase me Google sign-in abhi chalu nahi hai.',
   API_KEY_HTTP_REFERRER_BLOCKED:
     'Firebase API key is jagah se call rokti hai. Firebase key ki restrictions check karo.',
 };
@@ -99,6 +105,27 @@ export async function signUpEmail(email: string, password: string, now = Date.no
 export async function signInEmail(email: string, password: string, now = Date.now()): Promise<Session> {
   const j = await idtPost('accounts:signInWithPassword', { email, password, returnSecureToken: true });
   return sessionFrom(j, now);
+}
+
+export type GoogleKind = 'id_token' | 'access_token';
+
+/// Google ke token se Firebase me login (REST: accounts:signInWithIdp).
+export async function signInWithGoogle(
+  kind: GoogleKind,
+  token: string,
+  now = Date.now(),
+): Promise<{ session: Session; displayName: string; isNew: boolean }> {
+  const j = await idtPost('accounts:signInWithIdp', {
+    postBody: kind + '=' + encodeURIComponent(token) + '&providerId=google.com',
+    requestUri: 'http://localhost',
+    returnIdpCredential: true,
+    returnSecureToken: true,
+  });
+  return {
+    session: sessionFrom(j, now),
+    displayName: String(j.displayName || j.fullName || ''),
+    isNew: !!j.isNewUser,
+  };
 }
 
 export async function sendPasswordReset(email: string): Promise<void> {
@@ -215,6 +242,24 @@ export async function spendCoinsRest(uid: string, amount: number, idToken: strin
     method: 'POST',
     headers: authHeaders(idToken),
     body: JSON.stringify(spendBody(uid, amount)),
+  });
+  if (!res.ok) throw errFrom(res, await readJson(res));
+}
+
+/// Naya document jodo (auto id). Report bhejne ke liye (index.html ke reports.add jaisa).
+export async function addDoc(
+  collection: string,
+  data: Record<string, any>,
+  idToken?: string | null,
+): Promise<void> {
+  const fields: Record<string, any> = {};
+  Object.keys(data).forEach((k) => {
+    fields[k] = fsEncode(data[k]);
+  });
+  const res = await fetch(FS + '/' + collection, {
+    method: 'POST',
+    headers: authHeaders(idToken),
+    body: JSON.stringify({ fields }),
   });
   if (!res.ok) throw errFrom(res, await readJson(res));
 }
