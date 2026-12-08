@@ -104,6 +104,20 @@ export function addAiMessage(
   return { ...chats, [storyId]: { messages: [...c.messages, msg], updated: now } };
 }
 
+/// Kahani shuru se (Replay): chat khali, baaki chats waisi hi.
+export function resetChat(chats: ChatMap, storyId: string, now: number = Date.now()): ChatMap {
+  return { ...chats, [storyId]: { messages: [], updated: now } };
+}
+
+/// Chat hamesha ke liye hatao (Delete Chat).
+export function removeChat(chats: ChatMap, storyId: string): ChatMap {
+  const next: ChatMap = {};
+  Object.keys(chats).forEach((k) => {
+    if (k !== storyId) next[k] = chats[k];
+  });
+  return next;
+}
+
 export type Seg = { text: string; em: boolean };
 
 /// index.html ke fmt() jaisa: *...* ke beech ka hissa narration (italic) banta hai.
