@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
+import { ChatMenu } from '../components/ChatMenu';
 import { Coin } from '../components/Chrome';
 import { Cover, CoverTitle } from '../components/Cover';
 import { RichText } from '../components/RichText';
@@ -32,6 +33,14 @@ type Props = {
   error: string | null;
   onBack: () => void;
   onRetry: () => void;
+  /// Teen-dot menu ke kaam
+  menuActions: {
+    restart: () => void;
+    remove: () => void;
+    report: (reason: string, note: string) => Promise<boolean>;
+    share: () => void;
+  };
+  toast: (msg: string) => void;
   /// true = message le liya (box khali kar do), false = nahi liya (text waisa hi rahe)
   onSend: (text: string) => boolean;
 };
@@ -95,11 +104,14 @@ export function ChatScreen({
   error,
   onBack,
   onRetry,
+  menuActions,
+  toast,
   onSend,
 }: Props) {
   const c = useColors();
   const { width: W } = useWindowDimensions();
   const [text, setText] = useState('');
+  const [menuOpen, setMenuOpen] = useState(false);
   const scroller = useRef<ScrollView>(null);
 
   const messages = chat ? chat.messages.filter((m) => !!m.t) : [];
@@ -146,6 +158,13 @@ export function ChatScreen({
             {`Roleplay · ${story.hero}`}
           </Text>
         </View>
+        <Pressable
+          accessibilityLabel="Menu"
+          onPress={() => setMenuOpen(!menuOpen)}
+          style={styles.back}
+        >
+          <Ionicons name="ellipsis-vertical" size={24} color={c.text} />
+        </Pressable>
       </View>
 
       {/* messages */}
@@ -257,6 +276,15 @@ export function ChatScreen({
           </Pressable>
         </View>
       </View>
+
+      <ChatMenu
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        story={story}
+        busy={busy}
+        actions={menuActions}
+        toast={toast}
+      />
     </KeyboardAvoidingView>
   );
 }
