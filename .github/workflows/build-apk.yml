@@ -28,6 +28,9 @@ jobs:
         working-directory: appgen
         run: npx expo prebuild --platform android --no-install
 
+      - name: SHA-1 dikhao (Google login ke liye Firebase me daalna hai)
+        run: keytool -list -v -keystore appgen/android/app/debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1|SHA256" || true
+
       - name: APK banao
         working-directory: appgen/android
         run: ./gradlew assembleRelease --no-daemon
