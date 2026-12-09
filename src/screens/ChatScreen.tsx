@@ -43,6 +43,10 @@ type Props = {
   toast: (msg: string) => void;
   /// true = message le liya (box khali kar do), false = nahi liya (text waisa hi rahe)
   onSend: (text: string) => boolean;
+  /// Suggestions (bulb): 3 chhote reply laao. Masla ho to error phenko.
+  onHints: () => Promise<string[]>;
+  /// "Kahani aage badhao"
+  onNext: () => void;
 };
 
 /// Kahani ki "About" wali card: photos ya poster, kahani ka text, kitne coin lagenge.
@@ -107,14 +111,18 @@ export function ChatScreen({
   menuActions,
   toast,
   onSend,
+  onHints,
+  onNext,
 }: Props) {
   const c = useColors();
   const { width: W } = useWindowDimensions();
   const [text, setText] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [tray, setTray] = useState<{ loading: boolean; items: string[] } | null>(null);
+  const trayId = useRef(0);
   const scroller = useRef<ScrollView>(null);
 
-  const messages = chat ? chat.messages.filter((m) => !!m.t) : [];
+  const messages = chat ? chat.messages.filter((m) => !!m.t && !m.h) : [];
   const opening = (story.opening || '').replace(/\{user\}/g, userName);
   const has = text.trim().length > 0;
   const canSend = has && !busy;
@@ -128,8 +136,40 @@ export function ChatScreen({
 
   const send = () => {
     if (!canSend) return;
-    if (onSend(text)) setText('');
+    if (onSend(text)) {
+      setText('');
+      trayId.current++;
+      setTray(null);
+    }
   };
+
+  const openHints = async () => {
+    if (busy) return;
+    if (tray) {
+      if (!tray.loading) {
+        trayId.current++;
+        setTray(null);
+      }
+      return;
+    }
+    const my = ++trayId.current;
+    setTray({ loading: true, items: [] });
+    try {
+      const items = await onHints();
+      if (trayId.current === my) setTray({ loading: false, items });
+    } catch (e: any) {
+      if (trayId.current === my) setTray(null);
+      toast((e && e.message) || 'Suggestions nahi aa paye.');
+    }
+  };
+
+  // AI jawab likhna shuru kare to suggestions band
+  useEffect(() => {
+    if (busy) {
+      trayId.current++;
+      setTray(null);
+    }
+  }, [busy]);
 
   return (
     <KeyboardAvoidingView
@@ -247,6 +287,58 @@ export function ChatScreen({
 
       {/* neeche ka message box */}
       <View style={[styles.composer, { backgroundColor: c.bg }]}>
+        {tray ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            style={styles.tray}
+            contentContainerStyle={styles.trayRow}
+          >
+            {tray.loading ? (
+              <Text style={{ color: c.muted, fontSize: 14, paddingVertical: 6 }}>
+                Suggestions soch raha hai...
+              </Text>
+            ) : (
+              <>
+                {tray.items.map((x, i) => (
+                  <Pressable
+                    key={i}
+                    accessibilityLabel={'Suggestion ' + (i + 1)}
+                    onPress={() => {
+                      setText(x.slice(0, MSG_MAX));
+                      trayId.current++;
+                      setTray(null);
+                    }}
+                    style={[
+                      styles.chip,
+                      { backgroundColor: c.surface, borderColor: c.line, maxWidth: W * 0.78 },
+                    ]}
+                  >
+                    <RichText
+                      text={x}
+                      style={{ color: c.text, fontSize: 15, fontWeight: '500' }}
+                      emStyle={{ color: c.em }}
+                    />
+                  </Pressable>
+                ))}
+                <Pressable
+                  accessibilityLabel="Kahani aage badhao"
+                  onPress={() => {
+                    trayId.current++;
+                    setTray(null);
+                    onNext();
+                  }}
+                  style={[styles.chip, { backgroundColor: c.red, borderColor: c.red }]}
+                >
+                  <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>
+                    Kahani aage badhao
+                  </Text>
+                </Pressable>
+              </>
+            )}
+          </ScrollView>
+        ) : null}
         <View style={styles.inputRow}>
           <View style={[styles.pill, { backgroundColor: c.surface2 }]}>
             <TextInput
@@ -258,6 +350,17 @@ export function ChatScreen({
               maxLength={MSG_MAX}
               style={[styles.input, { color: c.text }]}
             />
+            <Pressable
+              accessibilityLabel="Suggestions"
+              onPress={openHints}
+              style={styles.bulb}
+            >
+              <Ionicons
+                name={tray ? 'bulb' : 'bulb-outline'}
+                size={24}
+                color={tray ? c.gold : c.muted}
+              />
+            </Pressable>
           </View>
           <Pressable
             accessibilityLabel={has ? 'Bhejo' : 'Bolkar likho'}
@@ -345,11 +448,17 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     borderRadius: 27,
-    paddingHorizontal: 20,
-    justifyContent: 'center',
+    paddingLeft: 20,
+    paddingRight: 4,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
     minHeight: 54,
   },
-  input: { fontSize: 17, paddingVertical: 14, maxHeight: 120 },
+  input: { flex: 1, minWidth: 0, fontSize: 17, paddingVertical: 14, maxHeight: 120 },
+  bulb: { width: 46, height: 54, alignItems: 'center', justifyContent: 'center' },
+  tray: { flexGrow: 0, marginBottom: 8 },
+  trayRow: { gap: 8, alignItems: 'center', paddingVertical: 2 },
+  chip: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 99, borderWidth: 1 },
   round: {
     width: 54,
     height: 54,
