@@ -3,11 +3,15 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Story } from '../types';
 
 /// Ek message. r: 'u' = user, 'a' = AI.
-export type Msg = { id: string; r: 'a' | 'u'; t: string; ts: number };
+export type Msg = { id: string; r: 'a' | 'u'; t: string; ts: number; h?: boolean };
 export type Chat = { messages: Msg[]; updated: number };
 export type ChatMap = Record<string, Chat>;
 
 export const MSG_MAX = 400;
+
+/// "Kahani aage badhao" par AI ko jo chhupa message jata hai (index.html ka NEXT_MSG).
+export const NEXT_MSG =
+  '[Kahani ko aage badhao. Apni taraf se koi naya mod, khulasa ya khatra laao.]';
 export const COIN_COST = 10;
 
 const KEY = 'kc.chats.v1';
@@ -37,7 +41,7 @@ export const rid = (): string =>
 
 /// Chat ka aakhri asli message.
 export const lastMsgOf = (c: Chat): Msg | undefined =>
-  [...c.messages].reverse().find((m) => !!m.t);
+  [...c.messages].reverse().find((m) => !!m.t && !m.h);
 
 /// Jin kahaniyon me chat shuru ho chuki hai (sabse nayi pehle) — Home ke "Chat jaari rakho" ke liye.
 export function continueList(stories: Story[], chats: ChatMap): Story[] {
@@ -87,6 +91,18 @@ export function addUserMessage(
   if (!t) return chats;
   const c = chats[storyId] || { messages: [], updated: 0 };
   const msg: Msg = { id: rid(), r: 'u', t, ts: now };
+  return { ...chats, [storyId]: { messages: [...c.messages, msg], updated: now } };
+}
+
+/// Chhupa hua user message (screen par nahi dikhta, par AI ko jata hai) — "Kahani aage badhao" ke liye.
+export function addHiddenMessage(
+  chats: ChatMap,
+  storyId: string,
+  text: string,
+  now: number = Date.now(),
+): ChatMap {
+  const c = chats[storyId] || { messages: [], updated: 0 };
+  const msg: Msg = { id: rid(), r: 'u', t: text, ts: now, h: true };
   return { ...chats, [storyId]: { messages: [...c.messages, msg], updated: now } };
 }
 
