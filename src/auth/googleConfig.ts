@@ -4,7 +4,7 @@
 /// Firebase Console > Authentication > Sign-in method > Google > "Web SDK configuration"
 /// me "Web client ID" (aisa dikhta hai: 123456789-abcdef.apps.googleusercontent.com).
 /// Use yahan quotes ke andar paste karo.
-export const GOOGLE_WEB_CLIENT_ID = '446730453971-t505ajjv7cem8v4m8tgk33gqitbglh9l.apps.googleusercontent.com';
+export const GOOGLE_WEB_CLIENT_ID = '982199416361-ho4madblq9k5qj02f41im0ljbvfmvpg3.apps.googleusercontent.com';
 
 export const googleConfigured = (): boolean =>
   GOOGLE_WEB_CLIENT_ID.indexOf('PASTE') !== 0 && GOOGLE_WEB_CLIENT_ID.indexOf('.apps.googleusercontent.com') > 0;
