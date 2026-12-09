@@ -3,15 +3,18 @@ import { BackHandler, Platform, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
+import { generateHints } from './src/ai/hints';
 import { generateReply } from './src/ai/reply';
 import { BottomNav, NavKey } from './src/components/Chrome';
 import { Toast } from './src/components/Toast';
 import {
   addAiMessage,
+  addHiddenMessage,
   addUserMessage,
   ChatMap,
   continueList,
   loadChats,
+  NEXT_MSG,
   removeChat,
   resetChat,
   saveChats,
@@ -191,8 +194,8 @@ function Main({ toast }: { toast: (msg: string) => void }) {
   };
   const toProfile = () => setProfileOpen(true);
 
-  /// Chat se pehle ki jaanch (index.html ke gate aur coinOk jaisi). Masla ho to message milta hai.
-  const gate = (): string | null => {
+  /// Login aur phone ki jaanch (suggestions ke liye bhi chahiye).
+  const gateLogin = (): string | null => {
     if (!auth.ready) return 'Ek second ruko, login check ho raha hai...';
     if (!auth.user) {
       setProfileOpen(true);
@@ -202,6 +205,13 @@ function Main({ toast }: { toast: (msg: string) => void }) {
       setProfileOpen(true);
       return 'Chat ke liye sahi phone number daalo (10 ank)';
     }
+    return null;
+  };
+
+  /// Chat se pehle ki poori jaanch (index.html ke gate aur coinOk jaisi). Masla ho to message milta hai.
+  const gate = (): string | null => {
+    const login = gateLogin();
+    if (login) return login;
     if (auth.coins == null) return 'Coins load ho rahe hain, ek second ruko...';
     if (auth.coins < COIN_COST) return 'Coins khatam ho gaye. Coins kharidna agle step me aayega.';
     return null;
@@ -253,6 +263,34 @@ function Main({ toast }: { toast: (msg: string) => void }) {
     setChats(next);
     runAi(id);
     return true;
+  };
+
+  /// Suggestions (bulb): 3 chhote reply. Coins nahi kat'te.
+  const fetchHints = async (id: string): Promise<string[]> => {
+    const problem = gateLogin();
+    if (problem) throw new Error(problem);
+    const story = storiesRef.current.find((s) => s.id === id);
+    if (!story) throw new Error('Kahani nahi mili');
+    const chat = chatsRef.current[id] || { messages: [], updated: 0 };
+    return generateHints(story, chat, {
+      name: profileRef.current.name,
+      info: infoRef.current,
+      getToken: auth.getToken,
+    });
+  };
+
+  /// "Kahani aage badhao": AI ko chhupa message jata hai, jawab aata hai, coins kat'te hain.
+  const nextStory = (id: string) => {
+    if (busyRef.current[id]) return;
+    const problem = gate();
+    if (problem) {
+      toast(problem);
+      return;
+    }
+    const next = addHiddenMessage(chatsRef.current, id, NEXT_MSG);
+    chatsRef.current = next;
+    setChats(next);
+    runAi(id);
   };
 
   const retry = (id: string) => {
@@ -343,6 +381,8 @@ function Main({ toast }: { toast: (msg: string) => void }) {
         }}
         toast={toast}
         onSend={(t) => sendMessage(opened.id, t)}
+        onHints={() => fetchHints(opened.id)}
+        onNext={() => nextStory(opened.id)}
       />
     );
     showNav = false;
