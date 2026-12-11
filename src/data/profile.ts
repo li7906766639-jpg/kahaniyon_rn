@@ -1,8 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-export type Profile = { name: string; phone: string };
+export type Profile = { name: string; phone: string; avatar: string };
 
-export const DEFAULT_PROFILE: Profile = { name: 'Tum', phone: '' };
+export const DEFAULT_PROFILE: Profile = { name: 'Tum', phone: '', avatar: '' };
 
 const KEY = 'kc.profile.v1';
 
@@ -17,6 +17,7 @@ export async function loadProfile(): Promise<Profile> {
     return {
       name: typeof j.name === 'string' && j.name.trim() ? j.name.trim() : 'Tum',
       phone: typeof j.phone === 'string' ? j.phone : '',
+      avatar: typeof j.avatar === 'string' ? j.avatar : '',
     };
   } catch (e) {
     return DEFAULT_PROFILE;
