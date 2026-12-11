@@ -1,333 +1,279 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
+  Image,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 
-import { GOOGLE_WEB_CLIENT_ID, googleConfigured } from '../auth/googleConfig';
-import { googleCredential, preloadGoogle } from '../auth/googleNative';
 import { Coin } from '../components/Chrome';
-import { Profile, phoneOk } from '../data/profile';
-import { authMessage, FbError } from '../fb/rest';
+import { ProfileSheets, SheetKey } from '../components/ProfileSheets';
+import { CONFIG } from '../config';
+import type { AppInfo } from '../data/appInfo';
+import type { ChatMap } from '../data/chats';
+import { fmtC } from '../data/coins';
+import type { Profile } from '../data/profile';
+import { shareText } from '../data/share';
 import { useAuth } from '../fb/AuthContext';
-import { PINK, useColors } from '../theme';
+import { useColors } from '../theme';
+import type { Story } from '../types';
+import { LoginScreen } from './LoginScreen';
 
-/// Google login ki galti ko aam bhasha me badlo.
-export function googleMessage(e: any): string {
-  if (e instanceof FbError) return authMessage(e);
-  const m = String((e && (e.code || e.message)) || '');
-  if (/PLAY_SERVICES/i.test(m)) return 'Is phone me Google Play Services nahi mili ya purani hai.';
-  if (/DEVELOPER_ERROR|^10$|\b10\b/.test(m))
-    return 'Google login ka setup adhoora hai (Firebase me SHA-1 aur Web client ID check karo).';
-  if (/NO_ID_TOKEN/.test(m)) return 'Google ne token nahi diya. Web client ID sahi hai ya nahi check karo.';
-  if (/GOOGLE_SCRIPT/.test(m)) return 'Google ki script nahi khuli. Internet check karo.';
-  if (/popup/i.test(m)) return 'Popup block ho gaya. Browser me popup allow karo.';
-  if (/origin|redirect_uri/i.test(m)) return 'Is website ka address Google ke "Authorized JavaScript origins" me jodna hoga.';
-  if (/Network|network|fetch/.test(m)) return 'Internet check karo aur dobara try karo.';
-  return 'Google login nahi ho paya. Dobara koshish karo.';
-}
+const GOLD = '#f5b83d';
 
 type Props = {
+  info: AppInfo;
   profile: Profile;
   onSaveProfile: (p: Profile) => void;
+  stories: Story[];
+  chats: ChatMap;
+  coins: number | null;
   onBack: () => void;
-  toast: (msg: string) => void;
+  onCoins: () => void;
+  onHistory: () => void;
+  onAccount: () => void;
+  onOpenChat: (s: Story) => void;
+  toast: (m: string) => void;
 };
 
-/// Login / naya account / account ki jaankari.
-export function ProfileScreen({ profile, onSaveProfile, onBack, toast }: Props) {
+type Item = {
+  key: string;
+  label: string;
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  danger?: boolean;
+};
+
+const ITEMS: Item[] = [
+  { key: 'details', label: 'Profile Details', icon: 'person' },
+  { key: 'msghist', label: 'Message History', icon: 'time-outline' },
+  { key: 'purch', label: 'Purchase History', icon: 'time-outline' },
+  { key: 'account', label: 'Account setting', icon: 'settings-outline' },
+  { key: 'support', label: 'Support', icon: 'headset-outline' },
+  { key: 'faq', label: 'FAQ', icon: 'help-circle-outline' },
+  { key: 'rate', label: 'Rate us', icon: 'star-outline' },
+  { key: 'share', label: 'Share App', icon: 'share-outline' },
+  { key: 'tos', label: 'Terms of Service', icon: 'shield-checkmark-outline' },
+  { key: 'privacy', label: 'Privacy Policy', icon: 'document-text-outline' },
+  { key: 'refund', label: 'Refund Policy', icon: 'card-outline' },
+  { key: 'logout', label: 'Log out', icon: 'log-out-outline', danger: true },
+];
+
+/// Profile screen: account card, coins buttons, aur options ka grid.
+/// Sirf upar-neeche scroll hota hai, left-right nahi.
+export function ProfileScreen(p: Props) {
   const c = useColors();
   const auth = useAuth();
-  const [email, setEmail] = useState('');
-  const [pass, setPass] = useState('');
-  const [name, setName] = useState(profile.name === 'Tum' ? '' : profile.name);
-  const [phone, setPhone] = useState(profile.phone);
-  const [busy, setBusy] = useState(false);
+  const { width: W } = useWindowDimensions();
+  const [sheet, setSheet] = useState<SheetKey>(null);
 
-  // Web par Google ki script pehle se mangwa lo (popup turant khule)
-  useEffect(() => {
-    if (googleConfigured()) preloadGoogle();
-  }, []);
+  if (!auth.user) {
+    return (
+      <LoginScreen
+        info={p.info}
+        profile={p.profile}
+        onSaveProfile={p.onSaveProfile}
+        onBack={p.onBack}
+        toast={p.toast}
+      />
+    );
+  }
 
-  const field = [
-    styles.input,
-    { backgroundColor: c.surface, borderColor: c.line, color: c.text },
-  ];
+  const user = auth.user;
+  const name = p.profile.name && p.profile.name !== 'Tum' ? p.profile.name : (user.email || '').split('@')[0];
+  const balSize = Math.max(30, Math.min(48, Math.round(W * 0.115)));
+  // 2 barabar kolum (20 + 20 padding, 12 beech ka gap) — isse left-right scroll kabhi nahi banta
+  const itemW = Math.floor((W - 40 - 12) / 2);
+  const brand = (p.info.appName as string) || CONFIG.appName;
 
-  const checkEmailPass = (): boolean => {
-    if (!email.trim() || pass.length < 6) {
-      toast('Sahi email aur 6+ letters ka password daalo');
-      return false;
+  const act = async (k: string) => {
+    if (k === 'details') setSheet('details');
+    else if (k === 'msghist') setSheet('history');
+    else if (k === 'purch') p.onHistory();
+    else if (k === 'account') p.onAccount();
+    else if (k === 'support') setSheet('support');
+    else if (k === 'faq') setSheet('faq');
+    else if (k === 'tos' || k === 'privacy' || k === 'refund') setSheet(k);
+    else if (k === 'rate') {
+      const url = String(p.info.playstore || '').trim();
+      if (url) Linking.openURL(url).catch(() => p.toast('Link nahi khul paya'));
+      else p.toast('App abhi Play Store par live nahi hai');
+    } else if (k === 'share') {
+      const r = await shareText('Kahaniyon \u2014 AI ke saath kahani chat karo', CONFIG.siteUrl);
+      if (r === 'copied') p.toast('Link copy ho gaya');
+      else if (r === 'failed') p.toast('Share nahi ho paya');
+    } else if (k === 'logout') {
+      await auth.signOut();
+      p.toast('Logout ho gaya');
     }
-    return true;
-  };
-
-  const doLogin = async () => {
-    if (busy || !checkEmailPass()) return;
-    setBusy(true);
-    try {
-      await auth.signIn(email, pass);
-      toast('Login ho gaya');
-    } catch (e) {
-      toast(authMessage(e));
-    }
-    setBusy(false);
-  };
-
-  const doSignup = async () => {
-    if (busy || !checkEmailPass()) return;
-    if (name.trim().length < 2) {
-      toast('Apna naam daalo (kahani me yahi naam use hoga)');
-      return;
-    }
-    if (!phoneOk(phone)) {
-      toast('Sahi phone number daalo (10 ank)');
-      return;
-    }
-    setBusy(true);
-    try {
-      await auth.signUp(email, pass);
-      onSaveProfile({ name: name.trim(), phone: phone.trim() });
-      toast('Account ban gaya');
-    } catch (e) {
-      toast(authMessage(e));
-    }
-    setBusy(false);
-  };
-
-  const doGoogle = async () => {
-    if (busy) return;
-    if (!googleConfigured()) {
-      toast('Google login ke liye src/auth/googleConfig.ts me Web client ID daalna baaki hai');
-      return;
-    }
-    setBusy(true);
-    try {
-      const cred = await googleCredential(GOOGLE_WEB_CLIENT_ID);
-      if (cred.cancelled) {
-        setBusy(false);
-        return;
-      }
-      const r = await auth.signInGoogle(cred.kind, cred.token);
-      if ((profile.name === 'Tum' || !profile.name) && r.displayName) {
-        const first = r.displayName.trim().split(/\s+/)[0];
-        if (first.length >= 2) onSaveProfile({ name: first, phone: profile.phone });
-      }
-      toast('Google se login ho gaya');
-    } catch (e) {
-      toast(googleMessage(e));
-    }
-    setBusy(false);
-  };
-
-  const doReset = async () => {
-    if (busy) return;
-    if (!email.trim()) {
-      toast('Pehle upar apna email likho, phir "Password bhool gaye?" dabao');
-      return;
-    }
-    setBusy(true);
-    try {
-      await auth.resetPassword(email);
-      toast('Password badalne ki link email par bhej di');
-    } catch (e) {
-      toast(authMessage(e));
-    }
-    setBusy(false);
-  };
-
-  const saveDetails = () => {
-    if (name.trim().length < 2) {
-      toast('Apna naam daalo');
-      return;
-    }
-    if (!phoneOk(phone)) {
-      toast('Sahi phone number daalo (10 ank)');
-      return;
-    }
-    onSaveProfile({ name: name.trim(), phone: phone.trim() });
-    toast('Save ho gaya');
   };
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <View style={styles.bar}>
-        <Pressable accessibilityLabel="Wapas" onPress={onBack} style={styles.back}>
-          <Ionicons name="arrow-back" size={26} color={c.text} />
-        </Pressable>
-        <Text style={[styles.barT, { color: c.text }]}>
-          {auth.user ? 'Profile' : 'Login'}
-        </Text>
-      </View>
-
       <ScrollView
+        style={{ flex: 1 }}
         contentContainerStyle={styles.body}
-        keyboardShouldPersistTaps="handled"
+        showsHorizontalScrollIndicator={false}
+        alwaysBounceHorizontal={false}
       >
-        {auth.user ? (
-          <View>
-            <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.line }]}>
-              <Text style={[styles.label, { color: c.muted }]}>Email</Text>
-              <Text style={[styles.value, { color: c.text }]}>{auth.user.email}</Text>
-              <View style={styles.coinRow}>
-                <Coin size={32} />
-                <Text style={[styles.coinT, { color: c.text }]}>
-                  {auth.coins == null ? '...' : String(auth.coins)} coins
-                </Text>
-              </View>
-              <Text style={[styles.hint, { color: c.muted }]}>
-                Har AI jawab par 10 coins lagte hain. Coins kharidna agle step me aayega.
+        <Pressable accessibilityLabel="Wapas" onPress={p.onBack} style={styles.back}>
+          <Ionicons name="arrow-back" size={28} color={c.text} />
+        </Pressable>
+
+        <LinearGradient
+          colors={['#1c1d23', '#251e0f']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.card}
+        >
+          <View style={styles.cardTop}>
+            <Text numberOfLines={1} style={styles.brand}>
+              {brand}
+            </Text>
+            <Coin size={52} />
+          </View>
+          <View style={styles.balRow}>
+            <LinearGradient
+              colors={['#e8c15f', '#b8861f']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.chip}
+            />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.balLabel}>COINS BALANCE</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.bal, { fontSize: balSize }]}>
+                {p.coins == null ? '...' : String(Math.round(p.coins))}
               </Text>
             </View>
-
-            <Text style={[styles.sec, { color: c.text }]}>Aapki jaankari</Text>
-            <TextInput
-              value={name}
-              onChangeText={setName}
-              placeholder="Aapka naam (kahani me yahi naam)"
-              placeholderTextColor={c.muted}
-              style={field}
-            />
-            <TextInput
-              value={phone}
-              onChangeText={setPhone}
-              placeholder="Phone number (10 ank)"
-              placeholderTextColor={c.muted}
-              keyboardType="phone-pad"
-              style={field}
-            />
-            <Pressable onPress={saveDetails} style={[styles.btn, { backgroundColor: PINK }]}>
-              <Text style={styles.btnT}>Save karo</Text>
-            </Pressable>
-            <Pressable
-              onPress={async () => {
-                await auth.signOut();
-                toast('Logout ho gaya');
-              }}
-              style={[styles.btn2, { backgroundColor: c.surface2 }]}
-            >
-              <Text style={[styles.btn2T, { color: c.text }]}>Logout</Text>
-            </Pressable>
           </View>
-        ) : (
-          <View>
-            <Text style={[styles.lead, { color: c.muted }]}>
-              Chat ke liye login zaroori hai. Naye account par free coins milte hain.
-            </Text>
-            <Pressable
-              accessibilityLabel="Google se login karo"
-              onPress={doGoogle}
-              disabled={busy}
-              style={[styles.google, { opacity: busy ? 0.6 : 1 }]}
-            >
-              <Ionicons name="logo-google" size={22} color="#1f1f1f" />
-              <Text style={styles.googleT}>Google se login karo</Text>
-            </Pressable>
-            <Text style={[styles.or, { color: c.muted }]}>ya email se</Text>
-            <TextInput
-              value={email}
-              onChangeText={setEmail}
-              placeholder="Email"
-              placeholderTextColor={c.muted}
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="email-address"
-              style={field}
-            />
-            <TextInput
-              value={pass}
-              onChangeText={setPass}
-              placeholder="Password (6+ letters)"
-              placeholderTextColor={c.muted}
-              secureTextEntry
-              autoCapitalize="none"
-              style={field}
-            />
-            <Pressable
-              onPress={doLogin}
-              disabled={busy}
-              style={[styles.btn, { backgroundColor: PINK, opacity: busy ? 0.6 : 1 }]}
-            >
-              <Text style={styles.btnT}>{busy ? 'Ruko...' : 'Login'}</Text>
-            </Pressable>
-            <Pressable onPress={doReset} style={styles.linkBtn}>
-              <Text style={[styles.link, { color: PINK }]}>Password bhool gaye?</Text>
-            </Pressable>
-
-            <Text style={[styles.sec, { color: c.text }]}>Naya account banana hai?</Text>
-            <TextInput
-              value={name}
-              onChangeText={setName}
-              placeholder="Aapka naam (kahani me yahi naam)"
-              placeholderTextColor={c.muted}
-              style={field}
-            />
-            <TextInput
-              value={phone}
-              onChangeText={setPhone}
-              placeholder="Phone number (10 ank)"
-              placeholderTextColor={c.muted}
-              keyboardType="phone-pad"
-              style={field}
-            />
-            <Pressable
-              onPress={doSignup}
-              disabled={busy}
-              style={[styles.btn2, { backgroundColor: c.surface2, opacity: busy ? 0.6 : 1 }]}
-            >
-              <Text style={[styles.btn2T, { color: c.text }]}>Naya account banao</Text>
-            </Pressable>
-            <Text style={[styles.hint, { color: c.muted }]}>
-              Upar email aur password bhi bharo, phir naam aur phone daal kar "Naya account banao" dabao.
-            </Text>
+          <View style={styles.cardBot}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text numberOfLines={1} style={styles.holder}>
+                {name.toUpperCase().split('').join(' ')}
+              </Text>
+              <Text numberOfLines={1} style={styles.email}>
+                {user.email}
+              </Text>
+            </View>
+            <View style={styles.avRing}>
+              {p.profile.avatar ? (
+                <Image source={{ uri: p.profile.avatar }} style={styles.avImg} />
+              ) : (
+                <Ionicons name="person" size={36} color={GOLD} />
+              )}
+            </View>
           </View>
-        )}
+        </LinearGradient>
+
+        <View style={styles.two}>
+          <Pressable onPress={p.onCoins} style={[styles.big, { backgroundColor: GOLD }]}>
+            <Text style={styles.bigT}>Coins add karo</Text>
+          </Pressable>
+          <Pressable onPress={p.onHistory} style={[styles.big, styles.bigO]}>
+            <Text style={[styles.bigT, { color: GOLD }]}>Purchase History</Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.grid}>
+          {ITEMS.map((it) => (
+            <Pressable
+              key={it.key}
+              accessibilityLabel={it.label}
+              onPress={() => act(it.key)}
+              style={[styles.item, { width: itemW }, it.danger && styles.itemDanger]}
+            >
+              <Ionicons name={it.icon} size={26} color={it.danger ? '#ff6b5e' : GOLD} />
+              <Text style={[styles.itemT, { color: it.danger ? '#ff6b5e' : '#f5f2ee' }]}>
+                {it.label}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <Text style={[styles.made, { color: c.muted }]}>{'Made with \u2764\uFE0F in India'}</Text>
+        <Text style={[styles.ver, { color: c.muted }]}>{'v' + p.info.version}</Text>
+        <Text style={[styles.ver, { color: c.muted }]}>{'User ID: ' + user.uid.slice(0, 8)}</Text>
+        <Text style={[styles.ver, { color: c.muted }]}>{name}</Text>
       </ScrollView>
+
+      <ProfileSheets
+        which={sheet}
+        onClose={() => setSheet(null)}
+        info={p.info}
+        profile={p.profile}
+        onSaveProfile={p.onSaveProfile}
+        stories={p.stories}
+        chats={p.chats}
+        onOpenChat={p.onOpenChat}
+        toast={p.toast}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, height: 56 },
-  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  barT: { flex: 1, fontSize: 20, fontWeight: '700' },
-  body: { padding: 20, paddingBottom: 60 },
-  lead: { fontSize: 15, lineHeight: 22, marginBottom: 16 },
-  input: {
-    height: 52,
+  body: { paddingHorizontal: 20, paddingBottom: 50 },
+  back: { width: 48, height: 56, justifyContent: 'center' },
+  card: {
+    borderRadius: 28,
     borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 16,
-    fontSize: 17,
-    marginBottom: 12,
+    borderColor: 'rgba(245,184,61,0.35)',
+    padding: 22,
+    overflow: 'hidden',
   },
-  google: {
-    height: 52,
-    borderRadius: 99,
-    backgroundColor: '#fff',
-    flexDirection: 'row',
+  cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  brand: { flex: 1, color: GOLD, fontSize: 36, fontWeight: '700', letterSpacing: 1 },
+  balRow: { flexDirection: 'row', alignItems: 'center', gap: 20, marginTop: 26 },
+  chip: { width: 84, height: 62, borderRadius: 14 },
+  balLabel: { color: '#a9a7a2', fontSize: 14, letterSpacing: 4 },
+  bal: { color: '#fff', fontWeight: '800', letterSpacing: 3, marginTop: 2 },
+  cardBot: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 26 },
+  holder: { color: '#fff', fontSize: 22, fontWeight: '800', letterSpacing: 2 },
+  email: { color: '#a9a7a2', fontSize: 17, marginTop: 6 },
+  avRing: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    borderWidth: 4,
+    borderColor: GOLD,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 12,
+    backgroundColor: '#1b1b1f',
   },
-  googleT: { color: '#1f1f1f', fontSize: 17, fontWeight: '600' },
-  or: { textAlign: 'center', fontSize: 14, marginVertical: 14 },
-  btn: { height: 52, borderRadius: 99, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
-  btnT: { color: '#1a0b12', fontSize: 17, fontWeight: '700' },
-  btn2: { height: 52, borderRadius: 99, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
-  btn2T: { fontSize: 17, fontWeight: '600' },
-  linkBtn: { alignSelf: 'center', paddingVertical: 14 },
-  link: { fontSize: 15, fontWeight: '600' },
-  sec: { fontSize: 18, fontWeight: '700', marginTop: 22, marginBottom: 12 },
-  card: { borderWidth: 1, borderRadius: 20, padding: 18 },
-  label: { fontSize: 13 },
-  value: { fontSize: 17, fontWeight: '600', marginTop: 2, marginBottom: 16 },
-  coinRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  coinT: { fontSize: 22, fontWeight: '700' },
-  hint: { fontSize: 13, lineHeight: 19, marginTop: 12 },
+  avImg: { width: 76, height: 76 },
+  two: { flexDirection: 'row', gap: 12, marginTop: 18 },
+  big: {
+    flex: 1,
+    minWidth: 0,
+    height: 62,
+    borderRadius: 99,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  bigO: { borderWidth: 3, borderColor: GOLD },
+  bigT: { color: '#1a1305', fontSize: 17, fontWeight: '800' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 16 },
+  item: {
+    minHeight: 68,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.10)',
+    backgroundColor: '#121216',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  itemDanger: { backgroundColor: '#1d1111', borderColor: 'rgba(255,107,94,0.35)' },
+  itemT: { flex: 1, minWidth: 0, fontSize: 16, fontWeight: '700', lineHeight: 20 },
+  made: { textAlign: 'center', fontSize: 17, marginTop: 28 },
+  ver: { textAlign: 'center', fontSize: 14, marginTop: 8 },
 });
