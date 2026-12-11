@@ -27,6 +27,8 @@ import {
   saveProfile,
 } from './src/data/profile';
 import { CONFIG } from './src/config';
+import { mergeInfo } from './src/data/appInfo';
+import { savePays } from './src/data/coins';
 import { shareText } from './src/data/share';
 import {
   Content,
@@ -36,10 +38,13 @@ import {
 } from './src/data/stories';
 import { AuthProvider, useAuth } from './src/fb/AuthContext';
 import { addDoc, COIN_COST, getDoc } from './src/fb/rest';
+import { AccountScreen } from './src/screens/AccountScreen';
 import { ChatScreen } from './src/screens/ChatScreen';
 import { ChatsScreen } from './src/screens/ChatsScreen';
+import { CoinsScreen } from './src/screens/CoinsScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
+import { PurchaseHistoryScreen } from './src/screens/PurchaseHistoryScreen';
 import { SearchScreen } from './src/screens/SearchScreen';
 import { palette, ThemeContext } from './src/theme';
 import type { Story } from './src/types';
@@ -52,15 +57,17 @@ function Main({ toast }: { toast: (msg: string) => void }) {
   const [refreshing, setRefreshing] = useState(false);
   const [chats, setChats] = useState<ChatMap>({});
   const [profile, setProfile] = useState<Profile>(DEFAULT_PROFILE);
-  const [info, setInfo] = useState<Record<string, any>>({});
+  const [cloud, setCloud] = useState<Record<string, any>>({});
   const [nav, setNav] = useState<NavKey>('home');
   const [openId, setOpenId] = useState<string | null>(null);
-  const [profileOpen, setProfileOpen] = useState(false);
+  const [ov, setOv] = useState<string[]>([]);
+  const [buyFrom, setBuyFrom] = useState<{ id: string; title: string } | null>(null);
   const [busy, setBusy] = useState<Flags>({});
   const [retrying, setRetrying] = useState<Flags>({});
   const [errors, setErrors] = useState<Record<string, string | null>>({});
   const [unread, setUnread] = useState<Record<string, number>>({});
 
+  const info = useMemo(() => mergeInfo(cloud), [cloud]);
   const stories = useMemo(() => mergeStories(content), [content]);
   const opened = openId ? stories.find((s) => s.id === openId) || null : null;
   const started = useMemo(() => continueList(stories, chats), [stories, chats]);
@@ -110,7 +117,7 @@ function Main({ toast }: { toast: (msg: string) => void }) {
       try {
         const tok = await auth.getToken();
         const d = await getDoc('app/settings', tok);
-        if (alive && d) setInfo(d);
+        if (alive && d) setCloud(d);
       } catch (e) {
         // niyam na mile to bhi chat chale
       }
@@ -123,8 +130,8 @@ function Main({ toast }: { toast: (msg: string) => void }) {
   // Android ka back button
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (profileOpen) {
-        setProfileOpen(false);
+      if (ov.length) {
+        setOv((x) => x.slice(0, -1));
         return true;
       }
       if (openId) {
@@ -138,14 +145,14 @@ function Main({ toast }: { toast: (msg: string) => void }) {
       return false; // home par back = app band
     });
     return () => sub.remove();
-  }, [openId, profileOpen, nav]);
+  }, [openId, ov, nav]);
 
   // Web preview me Chrome ka back button bhi app ke andar chale.
   const firstNav = useRef(true);
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const w: any = globalThis;
-    const st = { nav, profileOpen, openId };
+    const st = { nav, ov: ov.join('>'), openId };
     if (firstNav.current) {
       firstNav.current = false;
       w.history.replaceState(st, '');
@@ -155,13 +162,13 @@ function Main({ toast }: { toast: (msg: string) => void }) {
     if (
       cur &&
       cur.nav === nav &&
-      cur.profileOpen === profileOpen &&
+      cur.ov === ov.join('>') &&
       cur.openId === openId
     ) {
       return;
     }
     w.history.pushState(st, '');
-  }, [nav, profileOpen, openId]);
+  }, [nav, ov, openId]);
 
   useEffect(() => {
     if (Platform.OS !== 'web') return;
@@ -169,7 +176,7 @@ function Main({ toast }: { toast: (msg: string) => void }) {
     const onPop = (e: any) => {
       const st = e && e.state;
       setNav(st && st.nav ? st.nav : 'home');
-      setProfileOpen(!!(st && st.profileOpen));
+      setOv(st && st.ov ? String(st.ov).split('>') : []);
       setOpenId(st && st.openId ? st.openId : null);
     };
     w.addEventListener('popstate', onPop);
@@ -181,8 +188,8 @@ function Main({ toast }: { toast: (msg: string) => void }) {
     const w: any = globalThis;
     if (Platform.OS === 'web' && w.history && w.history.length > 1) {
       w.history.back();
-    } else if (profileOpen) {
-      setProfileOpen(false);
+    } else if (ov.length) {
+      setOv((x) => x.slice(0, -1));
     } else {
       setOpenId(null);
     }
@@ -192,17 +199,22 @@ function Main({ toast }: { toast: (msg: string) => void }) {
     setOpenId(s.id);
     setUnread((u) => ({ ...u, [s.id]: 0 }));
   };
-  const toProfile = () => setProfileOpen(true);
+  const pushOv = (k: string) => setOv((x) => (x[x.length - 1] === k ? x : [...x, k]));
+  const toProfile = () => pushOv('profile');
+  const toCoins = () => {
+    setBuyFrom(null);
+    pushOv('coins');
+  };
 
   /// Login aur phone ki jaanch (suggestions ke liye bhi chahiye).
   const gateLogin = (): string | null => {
     if (!auth.ready) return 'Ek second ruko, login check ho raha hai...';
     if (!auth.user) {
-      setProfileOpen(true);
+      pushOv('profile');
       return 'Chat ke liye pehle login karo ya naya account banao';
     }
     if (!phoneOk(profile.phone)) {
-      setProfileOpen(true);
+      pushOv('profile');
       return 'Chat ke liye sahi phone number daalo (10 ank)';
     }
     return null;
@@ -213,7 +225,12 @@ function Main({ toast }: { toast: (msg: string) => void }) {
     const login = gateLogin();
     if (login) return login;
     if (auth.coins == null) return 'Coins load ho rahe hain, ek second ruko...';
-    if (auth.coins < COIN_COST) return 'Coins khatam ho gaye. Coins kharidna agle step me aayega.';
+    if (auth.coins < COIN_COST) {
+      const st = openIdRef.current ? storiesRef.current.find((x) => x.id === openIdRef.current) : null;
+      setBuyFrom(st ? { id: st.id, title: st.title } : null);
+      pushOv('coins');
+      return 'Coins khatam ho gaye. Naye coins kharido.';
+    }
     return null;
   };
 
@@ -342,6 +359,20 @@ function Main({ toast }: { toast: (msg: string) => void }) {
     else if (r === 'failed') toast('Share nahi ho paya');
   };
 
+  const eraseAll = async () => {
+    chatsRef.current = {};
+    setChats({});
+    saveChats({});
+    setUnread({});
+    setErrors({});
+    if (auth.user) savePays(auth.user.uid, []);
+    savePro(DEFAULT_PROFILE);
+    await auth.signOut();
+    setOv([]);
+    setOpenId(null);
+    toast('Saara local data hata diya');
+  };
+
   const savePro = (p: Profile) => {
     setProfile(p);
     profileRef.current = p;
@@ -352,12 +383,43 @@ function Main({ toast }: { toast: (msg: string) => void }) {
 
   let screen: React.ReactNode;
   let showNav = true;
-  if (profileOpen) {
+  const top = ov.length ? ov[ov.length - 1] : '';
+  if (top === 'coins') {
+    screen = (
+      <CoinsScreen
+        coins={auth.coins}
+        info={info}
+        profile={profile}
+        buyFrom={buyFrom}
+        onBack={goBack}
+        onHistory={() => pushOv('phist')}
+        toast={toast}
+      />
+    );
+    showNav = false;
+  } else if (top === 'phist') {
+    screen = <PurchaseHistoryScreen onBack={goBack} />;
+    showNav = false;
+  } else if (top === 'account') {
+    screen = <AccountScreen profile={profile} info={info} onBack={goBack} onErase={eraseAll} />;
+    showNav = false;
+  } else if (top === 'profile') {
     screen = (
       <ProfileScreen
+        info={info}
         profile={profile}
         onSaveProfile={savePro}
+        stories={stories}
+        chats={chats}
+        coins={auth.coins}
         onBack={goBack}
+        onCoins={toCoins}
+        onHistory={() => pushOv('phist')}
+        onAccount={() => pushOv('account')}
+        onOpenChat={(st) => {
+          setOv([]);
+          open(st);
+        }}
         toast={toast}
       />
     );
@@ -378,6 +440,10 @@ function Main({ toast }: { toast: (msg: string) => void }) {
           remove: () => deleteChat(opened.id),
           report: (reason, note) => sendReport(opened.id, reason, note),
           share: () => shareStory(opened),
+          coins: () => {
+            setBuyFrom({ id: opened.id, title: opened.title });
+            pushOv('coins');
+          },
         }}
         toast={toast}
         onSend={(t) => sendMessage(opened.id, t)}
@@ -392,7 +458,7 @@ function Main({ toast }: { toast: (msg: string) => void }) {
         stories={stories}
         coins={coins}
         onOpen={open}
-        onCoins={toProfile}
+        onCoins={toCoins}
         onProfile={toProfile}
       />
     );
@@ -404,7 +470,7 @@ function Main({ toast }: { toast: (msg: string) => void }) {
         coins={coins}
         unread={unread}
         onOpen={open}
-        onCoins={toProfile}
+        onCoins={toCoins}
         onProfile={toProfile}
       />
     );
@@ -420,7 +486,7 @@ function Main({ toast }: { toast: (msg: string) => void }) {
         onOpen={open}
         onSearch={() => setNav('search')}
         onChats={() => setNav('chats')}
-        onCoins={toProfile}
+        onCoins={toCoins}
         onProfile={toProfile}
       />
     );
@@ -434,7 +500,7 @@ function Main({ toast }: { toast: (msg: string) => void }) {
           active={nav}
           unread={totalUnread}
           onPress={(k) => {
-            setProfileOpen(false);
+            setOv([]);
             setNav(k);
           }}
         />
