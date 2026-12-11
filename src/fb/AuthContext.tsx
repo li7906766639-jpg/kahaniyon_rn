@@ -29,7 +29,7 @@ type Ctx = {
 
 const KEY = 'kc.session.v1';
 
-const AuthCtx = createContext<Ctx>({
+export const AuthCtx = createContext<Ctx>({
   ready: false,
   user: null,
   coins: null,
