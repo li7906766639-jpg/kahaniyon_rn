@@ -39,6 +39,7 @@ type Props = {
     remove: () => void;
     report: (reason: string, note: string) => Promise<boolean>;
     share: () => void;
+    coins: () => void;
   };
   toast: (msg: string) => void;
   /// true = message le liya (box khali kar do), false = nahi liya (text waisa hi rahe)
