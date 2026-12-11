@@ -23,6 +23,8 @@ type Actions = {
   report: (reason: string, note: string) => Promise<boolean>;
   /// Share karo
   share: () => void;
+  /// Coins kharidne ki screen kholo
+  coins: () => void;
 };
 
 type Props = {
@@ -132,7 +134,7 @@ export function ChatMenu({ open, onClose, story, busy, actions, toast }: Props) 
               }
               onPress={() => {
                 onClose();
-                toast('Coins wallet abhi taiyar nahi hai');
+                actions.coins();
               }}
             />
             <View style={[styles.div, { backgroundColor: c.line }]} />
