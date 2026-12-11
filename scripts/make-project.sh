@@ -10,7 +10,7 @@ npx --yes create-expo-app@latest appgen --template blank-typescript --no-install
 
 cd appgen
 npm install
-npx expo install react-native-svg expo-linear-gradient react-native-safe-area-context @expo/vector-icons @react-native-async-storage/async-storage @react-native-google-signin/google-signin react-dom react-native-web @expo/metro-runtime
+npx expo install react-native-svg expo-linear-gradient react-native-safe-area-context @expo/vector-icons @react-native-async-storage/async-storage @react-native-google-signin/google-signin expo-image-picker react-dom react-native-web @expo/metro-runtime
 cd ..
 
 # Aapki files rakho
