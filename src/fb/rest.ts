@@ -71,9 +71,12 @@ async function readJson(res: Response): Promise<any> {
 }
 
 function errFrom(res: Response, j: any): FbError {
-  const raw = (j && j.error && (j.error.message || j.error.status)) || 'HTTP_' + res.status;
-  const code = String(raw).split(' : ')[0].split(':')[0].trim() || 'UNKNOWN';
-  return new FbError(code, res.status, String(raw));
+  const e = j && j.error;
+  const raw = (e && (e.message || e.status)) || 'HTTP_' + res.status;
+  const token = String(raw).split(' : ')[0].split(':')[0].trim();
+  // Login ki galti ka code "message" me hota hai (EMAIL_EXISTS), Firestore ki galti ka "status" me
+  const code = /^[A-Z][A-Z0-9_]+$/.test(token) ? token : (e && e.status) || token || 'UNKNOWN';
+  return new FbError(String(code), res.status, String(raw));
 }
 
 async function idtPost(path: string, body: object): Promise<any> {
@@ -258,6 +261,56 @@ export async function addDoc(
   });
   const res = await fetch(FS + '/' + collection, {
     method: 'POST',
+    headers: authHeaders(idToken),
+    body: JSON.stringify({ fields }),
+  });
+  if (!res.ok) throw errFrom(res, await readJson(res));
+}
+
+/// Account kab bana (ms me), 0 agar pata na chale.
+export async function lookupCreatedAt(idToken: string): Promise<number> {
+  const j = await idtPost('accounts:lookup', { idToken });
+  const u = j && j.users && j.users[0];
+  return Number(u && u.createdAt) || 0;
+}
+
+/// Is user ki saari payments (Purchase History ke liye).
+export async function queryPaymentsByUid(uid: string, idToken: string): Promise<Record<string, any>[]> {
+  const res = await fetch(FS + ':runQuery', {
+    method: 'POST',
+    headers: authHeaders(idToken),
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: 'payments' }],
+        where: {
+          fieldFilter: {
+            field: { fieldPath: 'uid' },
+            op: 'EQUAL',
+            value: { stringValue: uid },
+          },
+        },
+      },
+    }),
+  });
+  const j = await readJson(res);
+  if (!res.ok) throw errFrom(res, Array.isArray(j) ? j[0] : j);
+  return (Array.isArray(j) ? j : [])
+    .filter((x: any) => x && x.document)
+    .map((x: any) => fsFields(x.document.fields || {}));
+}
+
+/// Kisi bhi document ko banao ya poora badlo (payments/<UTR> ke liye).
+export async function setDocData(
+  path: string,
+  data: Record<string, any>,
+  idToken: string,
+): Promise<void> {
+  const fields: Record<string, any> = {};
+  Object.keys(data).forEach((k) => {
+    fields[k] = fsEncode(data[k]);
+  });
+  const res = await fetch(FS + '/' + path, {
+    method: 'PATCH',
     headers: authHeaders(idToken),
     body: JSON.stringify({ fields }),
   });
