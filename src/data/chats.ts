@@ -1,170 +1,481 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
+import { Ionicons } from '@expo/vector-icons';
 
+import { ChatMenu } from '../components/ChatMenu';
+import { Coin } from '../components/Chrome';
+import { Cover, CoverTitle } from '../components/Cover';
+import { RichText } from '../components/RichText';
+import { TypingDots } from '../components/TypingDots';
+import { Chat, COIN_COST, MSG_MAX } from '../data/chats';
+import { useColors } from '../theme';
 import type { Story } from '../types';
 
-/// Ek message. r: 'u' = user, 'a' = AI.
-export type Msg = { id: string; r: 'a' | 'u'; t: string; ts: number; h?: boolean };
-export type Chat = { messages: Msg[]; updated: number };
-export type ChatMap = Record<string, Chat>;
+type Props = {
+  story: Story;
+  chat: Chat | undefined;
+  userName: string;
+  /// AI jawab likh raha hai
+  busy: boolean;
+  /// network slow hone par dobara koshish chal rahi hai
+  retrying: boolean;
+  /// AI ka jawab na aaye to error ka message
+  error: string | null;
+  onBack: () => void;
+  onRetry: () => void;
+  /// Teen-dot menu ke kaam
+  menuActions: {
+    restart: () => void;
+    remove: () => void;
+    report: (reason: string, note: string) => Promise<boolean>;
+    share: () => void;
+    coins: () => void;
+  };
+  toast: (msg: string) => void;
+  /// true = message le liya (box khali kar do), false = nahi liya (text waisa hi rahe)
+  onSend: (text: string) => boolean;
+  /// Suggestions (bulb): 3 chhote reply laao. Masla ho to error phenko.
+  onHints: () => Promise<string[]>;
+  /// "Kahani aage badhao"
+  onNext: () => void;
+};
 
-export const MSG_MAX = 400;
-
-/// "Kahani aage badhao" par AI ko jo chhupa message jata hai (index.html ka NEXT_MSG).
-export const NEXT_MSG =
-  '[Kahani ko aage badhao. Apni taraf se koi naya mod, khulasa ya khatra laao.]';
-export const COIN_COST = 10;
-
-const KEY = 'kc.chats.v1';
-
-/// Phone (ya browser) me save ki hui chats padho.
-export async function loadChats(): Promise<ChatMap> {
-  try {
-    const raw = await AsyncStorage.getItem(KEY);
-    if (!raw) return {};
-    const j = JSON.parse(raw);
-    return j && typeof j === 'object' ? (j as ChatMap) : {};
-  } catch (e) {
-    return {};
-  }
-}
-
-export async function saveChats(c: ChatMap): Promise<void> {
-  try {
-    await AsyncStorage.setItem(KEY, JSON.stringify(c));
-  } catch (e) {
-    // save na ho paye to app chalti rahe
-  }
-}
-
-export const rid = (): string =>
-  'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-
-/// Chat ka aakhri asli message.
-export const lastMsgOf = (c: Chat): Msg | undefined =>
-  [...c.messages].reverse().find((m) => !!m.t && !m.h);
-
-/// Jin kahaniyon me chat shuru ho chuki hai (sabse nayi pehle) — Home ke "Chat jaari rakho" ke liye.
-export function continueList(stories: Story[], chats: ChatMap): Story[] {
-  return stories
-    .filter((s) => chats[s.id] && chats[s.id].messages.length > 0)
-    .sort((a, b) => (chats[b.id].updated || 0) - (chats[a.id].updated || 0));
-}
-
-/// Chats list ke liye: sabse purani pehle, sabse nayi aakhir me (index.html jaisa).
-export function chatRows(stories: Story[], chats: ChatMap, q: string): Story[] {
-  const t = q.trim().toLowerCase();
-  return continueList(stories, chats)
-    .filter((s) => {
-      if (!t) return true;
-      const last = lastMsgOf(chats[s.id]);
-      return (s.title + ' ' + (last ? last.t : '')).toLowerCase().includes(t);
-    })
-    .sort((a, b) => (chats[a.id].updated || 0) - (chats[b.id].updated || 0));
-}
-
-export function fmtChatDate(ts: number, now: Date = new Date()): string {
-  const d = new Date(ts);
-  if (d.toDateString() === now.toDateString()) return 'Today';
-  const y = new Date(now);
-  y.setDate(now.getDate() - 1);
-  if (d.toDateString() === y.toDateString()) return 'Yesterday';
-  return d.getMonth() + 1 + '/' + d.getDate() + '/' + d.getFullYear();
-}
-
-export function previewOf(c: Chat): string {
-  const last = lastMsgOf(c);
-  if (!last) return '';
+/// Kahani ki "About" wali card: photos ya poster, kahani ka text, kitne coin lagenge.
+function AboutCard({ story, innerWidth }: { story: Story; innerWidth: number }) {
+  const c = useColors();
+  const shotW = Math.round(innerWidth * 0.46);
+  const shotH = Math.round(shotW * 1.12);
+  const imgs = story.images || [];
   return (
-    (last.r === 'u' ? 'Tum: ' : '') +
-    last.t.replace(/\*/g, '').replace(/\s+/g, ' ').trim().slice(0, 120)
+    <View style={[styles.about, { backgroundColor: c.surface, borderColor: c.line }]}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        {imgs.length ? (
+          imgs.map((u, i) => (
+            <ExpoImage
+              key={i}
+              source={{ uri: u }}
+              cachePolicy="memory-disk"
+              contentFit="cover"
+              transition={150}
+              style={{
+                width: shotW,
+                height: shotH,
+                borderRadius: 16,
+                marginRight: 10,
+                backgroundColor: c.surface2,
+              }}
+            />
+          ))
+        ) : (
+          <Cover
+            story={story}
+            style={{
+              width: shotW,
+              height: shotH,
+              borderRadius: 16,
+              paddingVertical: 14,
+              paddingHorizontal: 12,
+            }}
+          >
+            <CoverTitle story={story} titleSize={26} subSize={12.5} />
+          </Cover>
+        )}
+      </ScrollView>
+      <Text style={[styles.h3, { color: c.text }]}>About story</Text>
+      <Text style={[styles.aboutP, { color: c.text }]}>
+        {story.about || story.premise || story.sub}
+      </Text>
+      <View style={[styles.price, { backgroundColor: c.surface2 }]}>
+        <Coin size={26} />
+        <Text style={[styles.priceT, { color: c.muted }]}>{`${COIN_COST}/message`}</Text>
+      </View>
+    </View>
   );
 }
 
-/// Naya user message jodo (chat na ho to bana do). Purani chats ko chhedta nahi.
-export function addUserMessage(
-  chats: ChatMap,
-  storyId: string,
-  text: string,
-  now: number = Date.now(),
-): ChatMap {
-  const t = text.trim().slice(0, MSG_MAX);
-  if (!t) return chats;
-  const c = chats[storyId] || { messages: [], updated: 0 };
-  const msg: Msg = { id: rid(), r: 'u', t, ts: now };
-  return { ...chats, [storyId]: { messages: [...c.messages, msg], updated: now } };
-}
+export function ChatScreen({
+  story,
+  chat,
+  userName,
+  busy,
+  retrying,
+  error,
+  onBack,
+  onRetry,
+  menuActions,
+  toast,
+  onSend,
+  onHints,
+  onNext,
+}: Props) {
+  const c = useColors();
+  const { width: W } = useWindowDimensions();
+  const [text, setText] = useState('');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [tray, setTray] = useState<{ loading: boolean; items: string[] } | null>(null);
+  const trayId = useRef(0);
+  const scroller = useRef<ScrollView>(null);
 
-/// Chhupa hua user message (screen par nahi dikhta, par AI ko jata hai) — "Kahani aage badhao" ke liye.
-export function addHiddenMessage(
-  chats: ChatMap,
-  storyId: string,
-  text: string,
-  now: number = Date.now(),
-): ChatMap {
-  const c = chats[storyId] || { messages: [], updated: 0 };
-  const msg: Msg = { id: rid(), r: 'u', t: text, ts: now, h: true };
-  return { ...chats, [storyId]: { messages: [...c.messages, msg], updated: now } };
-}
+  const messages = chat ? chat.messages.filter((m) => !!m.t && !m.h) : [];
+  // Aakhri message aapka ho aur jawab na aaya ho (app band hua, net gaya) to dobara koshish ka option
+  const lastRaw = chat && chat.messages.length ? chat.messages[chat.messages.length - 1] : null;
+  const stalled = !busy && !error && !!lastRaw && lastRaw.r === 'u';
+  const opening = (story.opening || '').replace(/\{user\}/g, userName);
+  const has = text.trim().length > 0;
+  const canSend = has && !busy;
 
-/// AI ka jawab jodo.
-export function addAiMessage(
-  chats: ChatMap,
-  storyId: string,
-  text: string,
-  now: number = Date.now(),
-): ChatMap {
-  const t = text.trim();
-  if (!t) return chats;
-  const c = chats[storyId] || { messages: [], updated: 0 };
-  const msg: Msg = { id: rid(), r: 'a', t, ts: now };
-  return { ...chats, [storyId]: { messages: [...c.messages, msg], updated: now } };
-}
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (scroller.current) scroller.current.scrollToEnd({ animated: true });
+    }, 60);
+    return () => clearTimeout(t);
+  }, [messages.length, busy, error]);
 
-/// Kahani shuru se (Replay): chat khali, baaki chats waisi hi.
-export function resetChat(chats: ChatMap, storyId: string, now: number = Date.now()): ChatMap {
-  return { ...chats, [storyId]: { messages: [], updated: now } };
-}
+  const send = () => {
+    if (!canSend) return;
+    if (onSend(text)) {
+      setText('');
+      trayId.current++;
+      setTray(null);
+    }
+  };
 
-/// Chat hamesha ke liye hatao (Delete Chat).
-export function removeChat(chats: ChatMap, storyId: string): ChatMap {
-  const next: ChatMap = {};
-  Object.keys(chats).forEach((k) => {
-    if (k !== storyId) next[k] = chats[k];
-  });
-  return next;
-}
-
-export type Seg = { text: string; em: boolean };
-
-/// index.html ke fmt() jaisa: *...* ke beech ka hissa narration (italic) banta hai.
-/// Adhoora star apne aap band ho jata hai.
-export function fmtSegments(raw: string): Seg[] {
-  const src = String(raw || '').trim().replace(/\*{2,}/g, '*');
-  const parts = src.split(/(\n\s*\n)/);
-  const out: Seg[] = [];
-  parts.forEach((p0, i) => {
-    let p = p0;
-    if (i % 2 === 1 || p.indexOf('*') < 0) {
-      if (p) out.push({ text: p, em: false });
+  const openHints = async () => {
+    if (busy) return;
+    if (tray) {
+      if (!tray.loading) {
+        trayId.current++;
+        setTray(null);
+      }
       return;
     }
-    if ((p.match(/\*/g) || []).length % 2 === 1) {
-      if (p.endsWith('*')) {
-        p = p.startsWith('*') ? p.slice(0, -1).replace(/\s+$/, '') : '*' + p;
-      } else {
-        p += '*';
-      }
+    const my = ++trayId.current;
+    setTray({ loading: true, items: [] });
+    try {
+      const items = await onHints();
+      if (trayId.current === my) setTray({ loading: false, items });
+    } catch (e: any) {
+      if (trayId.current === my) setTray(null);
+      toast((e && e.message) || 'Suggestions nahi aa paye.');
     }
-    const re = /\*([^*]+)\*/g;
-    let last = 0;
-    let m: RegExpExecArray | null = re.exec(p);
-    while (m !== null) {
-      if (m.index > last) out.push({ text: p.slice(last, m.index), em: false });
-      out.push({ text: m[1], em: true });
-      last = m.index + m[0].length;
-      m = re.exec(p);
+  };
+
+  // AI jawab likhna shuru kare to suggestions band
+  useEffect(() => {
+    if (busy) {
+      trayId.current++;
+      setTray(null);
     }
-    if (last < p.length) out.push({ text: p.slice(last), em: false });
-  });
-  return out;
+  }, [busy]);
+
+  return (
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: c.bg }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      {/* upar ki bar */}
+      <View style={[styles.head, { backgroundColor: c.bar, borderBottomColor: c.line }]}>
+        <Pressable accessibilityLabel="Wapas" onPress={onBack} style={styles.back}>
+          <Ionicons name="arrow-back" size={26} color={c.text} />
+        </Pressable>
+        <View style={styles.hav}>
+          <Cover
+            story={story}
+            kind="avatar"
+            symStyle="avatar"
+            style={styles.havCover}
+          />
+          <View style={[styles.dot, { borderColor: c.bar }]} />
+        </View>
+        <View style={styles.who}>
+          <Text numberOfLines={1} style={[styles.whoB, { color: c.text }]}>
+            {story.title}
+          </Text>
+          <Text numberOfLines={1} style={[styles.whoS, { color: c.muted }]}>
+            {`Roleplay · ${story.hero}`}
+          </Text>
+        </View>
+        <Pressable
+          accessibilityLabel="Menu"
+          onPress={() => setMenuOpen(!menuOpen)}
+          style={styles.back}
+        >
+          <Ionicons name="ellipsis-vertical" size={24} color={c.text} />
+        </Pressable>
+      </View>
+
+      {/* messages */}
+      <ScrollView
+        ref={scroller}
+        style={{ flex: 1 }}
+        contentContainerStyle={styles.body}
+        keyboardShouldPersistTaps="handled"
+      >
+        <Text style={[styles.pw, { color: c.muted }]}>Powered by AI</Text>
+        <AboutCard story={story} innerWidth={W - 32 - 28} />
+        {opening.trim() ? (
+          <View style={styles.row}>
+            <View style={[styles.bub, styles.bubA, { backgroundColor: c.ai }]}>
+              <RichText
+                text={opening}
+                style={[styles.bubT, { color: c.aiText }]}
+                emStyle={{ color: c.em }}
+              />
+            </View>
+          </View>
+        ) : null}
+        {messages.map((m) =>
+          m.r === 'u' ? (
+            <View key={m.id} style={[styles.row, styles.rowU]}>
+              <View style={[styles.bub, styles.bubU, { backgroundColor: c.red }]}>
+                <RichText
+                  text={m.t}
+                  style={[styles.bubT, { color: '#fff' }]}
+                  emStyle={{ opacity: 0.7 }}
+                />
+              </View>
+            </View>
+          ) : (
+            <View key={m.id} style={styles.row}>
+              <View style={[styles.bub, styles.bubA, { backgroundColor: c.ai }]}>
+                <RichText
+                  text={m.t}
+                  style={[styles.bubT, { color: c.aiText }]}
+                  emStyle={{ color: c.em }}
+                />
+              </View>
+            </View>
+          ),
+        )}
+        {busy ? (
+          <View style={styles.row}>
+            <View style={[styles.bub, styles.bubTyping, { backgroundColor: c.ai }]}>
+              <TypingDots color={c.muted} />
+              {retrying ? (
+                <Text style={{ color: c.muted, fontSize: 13, marginTop: 4 }}>
+                  Network slow hai, dobara koshish ho rahi hai...
+                </Text>
+              ) : null}
+            </View>
+          </View>
+        ) : null}
+        {(error || stalled) && !busy ? (
+          <View style={styles.row}>
+            <View
+              style={[
+                styles.bub,
+                styles.bubA,
+                { backgroundColor: c.surface, borderColor: c.red, borderWidth: 1 },
+              ]}
+            >
+              <Text style={{ color: c.text, fontSize: 15, lineHeight: 22 }}>
+                {error || 'Jawab abhi tak nahi aaya. Dobara koshish karo.'}
+              </Text>
+              <Pressable
+                accessibilityLabel="Dobara koshish karo"
+                onPress={onRetry}
+                style={[styles.retry, { backgroundColor: c.surface2 }]}
+              >
+                <Text style={{ color: c.text, fontWeight: '600', fontSize: 15 }}>
+                  Dobara koshish karo
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+      </ScrollView>
+
+      {/* neeche ka message box */}
+      <View style={[styles.composer, { backgroundColor: c.bg }]}>
+        {tray ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            style={styles.tray}
+            contentContainerStyle={styles.trayRow}
+          >
+            {tray.loading ? (
+              <Text style={{ color: c.muted, fontSize: 14, paddingVertical: 6 }}>
+                Suggestions soch raha hai...
+              </Text>
+            ) : (
+              <>
+                {tray.items.map((x, i) => (
+                  <Pressable
+                    key={i}
+                    accessibilityLabel={'Suggestion ' + (i + 1)}
+                    onPress={() => {
+                      setText(x.slice(0, MSG_MAX));
+                      trayId.current++;
+                      setTray(null);
+                    }}
+                    style={[
+                      styles.chip,
+                      { backgroundColor: c.surface, borderColor: c.line, maxWidth: W * 0.78 },
+                    ]}
+                  >
+                    <RichText
+                      text={x}
+                      style={{ color: c.text, fontSize: 15, fontWeight: '500' }}
+                      emStyle={{ color: c.em }}
+                    />
+                  </Pressable>
+                ))}
+                <Pressable
+                  accessibilityLabel="Kahani aage badhao"
+                  onPress={() => {
+                    trayId.current++;
+                    setTray(null);
+                    onNext();
+                  }}
+                  style={[styles.chip, { backgroundColor: c.red, borderColor: c.red }]}
+                >
+                  <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>
+                    Kahani aage badhao
+                  </Text>
+                </Pressable>
+              </>
+            )}
+          </ScrollView>
+        ) : null}
+        <View style={styles.inputRow}>
+          <View style={[styles.pill, { backgroundColor: c.surface2 }]}>
+            <TextInput
+              value={text}
+              onChangeText={setText}
+              placeholder="Apna message likho"
+              placeholderTextColor={c.muted}
+              multiline
+              maxLength={MSG_MAX}
+              style={[styles.input, { color: c.text }]}
+            />
+            <Pressable
+              accessibilityLabel="Suggestions"
+              onPress={openHints}
+              style={styles.bulb}
+            >
+              <Ionicons
+                name={tray ? 'bulb' : 'bulb-outline'}
+                size={24}
+                color={tray ? c.gold : c.muted}
+              />
+            </Pressable>
+          </View>
+          <Pressable
+            accessibilityLabel={has ? 'Bhejo' : 'Bolkar likho'}
+            onPress={send}
+            disabled={!canSend}
+            style={[
+              styles.round,
+              { backgroundColor: canSend ? c.red : c.surface2 },
+            ]}
+          >
+            <Ionicons
+              name={has ? 'send' : 'mic'}
+              size={22}
+              color={canSend ? '#fff' : c.muted}
+            />
+          </Pressable>
+        </View>
+      </View>
+
+      <ChatMenu
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        story={story}
+        busy={busy}
+        actions={menuActions}
+        toast={toast}
+      />
+    </KeyboardAvoidingView>
+  );
 }
+
+const styles = StyleSheet.create({
+  head: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+  },
+  back: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  hav: { width: 46, height: 46 },
+  havCover: { width: 46, height: 46, borderRadius: 23 },
+  dot: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    width: 13,
+    height: 13,
+    borderRadius: 7,
+    backgroundColor: '#22c55e',
+    borderWidth: 2,
+  },
+  who: { flex: 1, minWidth: 0, paddingLeft: 2 },
+  whoB: { fontSize: 18, fontWeight: '700' },
+  whoS: { fontSize: 14 },
+  body: { padding: 16, gap: 12, paddingBottom: 20 },
+  pw: { textAlign: 'center', fontSize: 16 },
+  about: { borderWidth: 1, borderRadius: 22, padding: 14 },
+  h3: { marginTop: 16, marginHorizontal: 6, marginBottom: 4, fontSize: 22, fontWeight: '600' },
+  aboutP: { marginHorizontal: 6, fontSize: 18, lineHeight: 27 },
+  price: {
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 16,
+    marginBottom: 4,
+    paddingVertical: 8,
+    paddingLeft: 12,
+    paddingRight: 22,
+    borderRadius: 99,
+  },
+  priceT: { fontSize: 18 },
+  row: { flexDirection: 'row' },
+  rowU: { justifyContent: 'flex-end' },
+  bub: { paddingVertical: 14, paddingHorizontal: 16, borderRadius: 20 },
+  bubA: { maxWidth: '88%', borderBottomLeftRadius: 8 },
+  bubU: { maxWidth: '82%', borderBottomRightRadius: 8 },
+  bubT: { fontSize: 17, lineHeight: 26 },
+  bubTyping: { paddingVertical: 10, paddingHorizontal: 16, borderRadius: 20, borderBottomLeftRadius: 8, alignSelf: 'flex-start' },
+  composer: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 10 },
+  retry: { alignSelf: 'flex-start', marginTop: 12, paddingVertical: 10, paddingHorizontal: 16, borderRadius: 99 },
+  inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
+  pill: {
+    flex: 1,
+    minWidth: 0,
+    borderRadius: 27,
+    paddingLeft: 20,
+    paddingRight: 4,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    minHeight: 54,
+  },
+  input: { flex: 1, minWidth: 0, fontSize: 17, paddingVertical: 14, maxHeight: 120 },
+  bulb: { width: 46, height: 54, alignItems: 'center', justifyContent: 'center' },
+  tray: { flexGrow: 0, marginBottom: 8 },
+  trayRow: { gap: 8, alignItems: 'center', paddingVertical: 2 },
+  chip: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 99, borderWidth: 1 },
+  round: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
