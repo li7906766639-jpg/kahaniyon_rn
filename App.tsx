@@ -28,11 +28,14 @@ import {
 } from './src/data/profile';
 import { CONFIG } from './src/config';
 import { mergeInfo } from './src/data/appInfo';
+import { prefetchImages } from './src/data/prefetch';
 import { savePays } from './src/data/coins';
 import { shareText } from './src/data/share';
 import {
   Content,
+  cacheContent,
   EMPTY_CONTENT,
+  loadCachedContent,
   loadContent,
   mergeStories,
 } from './src/data/stories';
@@ -69,6 +72,11 @@ function Main({ toast }: { toast: (msg: string) => void }) {
 
   const info = useMemo(() => mergeInfo(cloud), [cloud]);
   const stories = useMemo(() => mergeStories(content), [content]);
+
+  // Saari photos peeche se download karke phone me save karo
+  useEffect(() => {
+    prefetchImages(stories);
+  }, [stories]);
   const opened = openId ? stories.find((s) => s.id === openId) || null : null;
   const started = useMemo(() => continueList(stories, chats), [stories, chats]);
   const totalUnread = Object.keys(unread).reduce((n, k) => n + (unread[k] || 0), 0);
@@ -85,16 +93,31 @@ function Main({ toast }: { toast: (msg: string) => void }) {
   profileRef.current = profile;
   infoRef.current = info;
 
-  const refresh = useCallback(async () => {
-    setRefreshing(true);
-    setContent(await loadContent());
-    setRefreshing(false);
+  const netContent = useRef(false);
+  const applyContent = useCallback((c: Content) => {
+    netContent.current = true;
+    setContent(c);
+    cacheContent(c);
   }, []);
 
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    const c = await loadContent();
+    if (c) applyContent(c);
+    else toast('Naya content nahi aa paya. Internet check karo.');
+    setRefreshing(false);
+  }, [applyContent, toast]);
+
   useEffect(() => {
-    loadContent().then(setContent);
+    // pehle phone me saved content (turant), phir net se naya
+    loadCachedContent().then((c) => {
+      if (c && !netContent.current) setContent(c);
+    });
+    loadContent().then((c) => {
+      if (c) applyContent(c);
+    });
     loadProfile().then(setProfile);
-  }, []);
+  }, [applyContent]);
 
   // Chats phone me save rehti hain
   const chatsLoaded = useRef(false);
