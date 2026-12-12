@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -11,12 +10,14 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 
 import { ChatMenu } from '../components/ChatMenu';
 import { Coin } from '../components/Chrome';
 import { Cover, CoverTitle } from '../components/Cover';
 import { RichText } from '../components/RichText';
+import { TypingDots } from '../components/TypingDots';
 import { Chat, COIN_COST, MSG_MAX } from '../data/chats';
 import { useColors } from '../theme';
 import type { Story } from '../types';
@@ -61,9 +62,12 @@ function AboutCard({ story, innerWidth }: { story: Story; innerWidth: number }) 
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>
         {imgs.length ? (
           imgs.map((u, i) => (
-            <Image
+            <ExpoImage
               key={i}
               source={{ uri: u }}
+              cachePolicy="memory-disk"
+              contentFit="cover"
+              transition={150}
               style={{
                 width: shotW,
                 height: shotH,
@@ -124,6 +128,9 @@ export function ChatScreen({
   const scroller = useRef<ScrollView>(null);
 
   const messages = chat ? chat.messages.filter((m) => !!m.t && !m.h) : [];
+  // Aakhri message aapka ho aur jawab na aaya ho (app band hua, net gaya) to dobara koshish ka option
+  const lastRaw = chat && chat.messages.length ? chat.messages[chat.messages.length - 1] : null;
+  const stalled = !busy && !error && !!lastRaw && lastRaw.r === 'u';
   const opening = (story.opening || '').replace(/\{user\}/g, userName);
   const has = text.trim().length > 0;
   const canSend = has && !busy;
@@ -253,16 +260,17 @@ export function ChatScreen({
         )}
         {busy ? (
           <View style={styles.row}>
-            <View style={[styles.bub, styles.bubA, { backgroundColor: c.ai }]}>
-              <Text style={{ color: c.muted, fontSize: 16 }}>
-                {retrying
-                  ? 'Network slow hai, dobara koshish ho rahi hai...'
-                  : story.hero + ' likh raha hai...'}
-              </Text>
+            <View style={[styles.bub, styles.bubTyping, { backgroundColor: c.ai }]}>
+              <TypingDots color={c.muted} />
+              {retrying ? (
+                <Text style={{ color: c.muted, fontSize: 13, marginTop: 4 }}>
+                  Network slow hai, dobara koshish ho rahi hai...
+                </Text>
+              ) : null}
             </View>
           </View>
         ) : null}
-        {error && !busy ? (
+        {(error || stalled) && !busy ? (
           <View style={styles.row}>
             <View
               style={[
@@ -271,7 +279,9 @@ export function ChatScreen({
                 { backgroundColor: c.surface, borderColor: c.red, borderWidth: 1 },
               ]}
             >
-              <Text style={{ color: c.text, fontSize: 15, lineHeight: 22 }}>{error}</Text>
+              <Text style={{ color: c.text, fontSize: 15, lineHeight: 22 }}>
+                {error || 'Jawab abhi tak nahi aaya. Dobara koshish karo.'}
+              </Text>
               <Pressable
                 accessibilityLabel="Dobara koshish karo"
                 onPress={onRetry}
@@ -442,6 +452,7 @@ const styles = StyleSheet.create({
   bubA: { maxWidth: '88%', borderBottomLeftRadius: 8 },
   bubU: { maxWidth: '82%', borderBottomRightRadius: 8 },
   bubT: { fontSize: 17, lineHeight: 26 },
+  bubTyping: { paddingVertical: 10, paddingHorizontal: 16, borderRadius: 20, borderBottomLeftRadius: 8, alignSelf: 'flex-start' },
   composer: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 10 },
   retry: { alignSelf: 'flex-start', marginTop: 12, paddingVertical: 10, paddingHorizontal: 16, borderRadius: 99 },
   inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
