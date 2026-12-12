@@ -1,4 +1,4 @@
-import type { Chat } from '../data/chats';
+import { Chat, fixStars } from '../data/chats';
 import type { Story } from '../types';
 import { AI_CONFIG } from './aiConfig';
 import {
@@ -29,6 +29,8 @@ export type ReplyOpts = {
   sleep?: (ms: number) => Promise<void>;
   maxTry?: number;
   wholeMs?: number;
+  /// Server ka pehla jawab itni der me na aaye to rok kar dobara try (network atka hua)
+  headMs?: number;
 };
 
 export type ReplyResult = {
@@ -43,7 +45,9 @@ class AiError extends Error {
 }
 
 const NET_WHOLE_MS = 90000;
-const BACKOFF = [600, 1200, 2000, 3500, 5000];
+const NET_HEAD_MS = 25000;
+const MAX_TRY = 8;
+const BACKOFF = [600, 1200, 2000, 3500, 5000, 7000, 9000];
 
 const netErr = (): AiError => {
   const e = new AiError('Network slow hai') as any;
@@ -112,6 +116,7 @@ async function requestOnce(
   chat: Chat,
   ctx: ReplyCtx,
   wholeMs: number,
+  headMs: number,
 ): Promise<{ raw: string; charged: boolean }> {
   const c: any = chat;
   const system = systemPrompt(story, c, { name: ctx.name, info: ctx.info });
@@ -129,10 +134,16 @@ async function requestOnce(
   }
   const ac = new AbortController();
   let timedOut = false;
+  let headOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
     ac.abort();
   }, wholeMs);
+  // server se pehla jawab hi na aaye (network atka) to jaldi rok kar dobara
+  const headTimer = setTimeout(() => {
+    headOut = true;
+    ac.abort();
+  }, headMs);
   try {
     const res = await fetch(url, {
       method: 'POST',
@@ -155,10 +166,16 @@ async function requestOnce(
       }
       throw apiError(res.status, msg);
     }
+    clearTimeout(headTimer);
     const charged = !!res.headers.get('X-Coins-Charged');
     const raw = await res.text();
     return { raw, charged };
   } catch (e: any) {
+    if (headOut && !timedOut) {
+      const h: any = new AiError('Network slow hai');
+      h.isNet = true; // timeout flag nahi: aise atkne par kai baar dobara koshish
+      throw h;
+    }
     if (timedOut) throw netErr();
     if (e instanceof TypeError || (e && e.name === 'AbortError')) {
       const n: any = new AiError('Network slow hai');
@@ -168,6 +185,7 @@ async function requestOnce(
     throw e;
   } finally {
     clearTimeout(timer);
+    clearTimeout(headTimer);
   }
 }
 
@@ -187,7 +205,7 @@ export function finalizeReply(
   const cut = !finish ? (looksCut(out) ? 'CONNECTION' : '') : finish === 'STOP' ? '' : finish;
   const full = cut ? trimCut(out) : out;
   const t1 = tidyReply(stripUserParts(full, name), chat as any, null);
-  const text = story.narr === false ? dropNarration(t1) : t1;
+  const text = story.narr === false ? dropNarration(t1) : fixStars(t1);
   if (!String(text).trim()) throw new AiError('AI ne kuch nahi likha. Dobara koshish karo.');
   return String(text).trim();
 }
@@ -199,13 +217,14 @@ export async function generateReply(
   ctx: ReplyCtx,
   opts: ReplyOpts = {},
 ): Promise<ReplyResult> {
-  const maxTry = opts.maxTry || 5;
+  const maxTry = opts.maxTry || MAX_TRY;
   const sleep = opts.sleep || ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const wholeMs = opts.wholeMs || NET_WHOLE_MS;
+  const headMs = opts.headMs || NET_HEAD_MS;
   let lastErr: any = null;
   for (let attempt = 0; attempt < maxTry; attempt++) {
     try {
-      const { raw, charged } = await requestOnce(story, chat, ctx, wholeMs);
+      const { raw, charged } = await requestOnce(story, chat, ctx, wholeMs, headMs);
       const text = finalizeReply(raw, story, chat, ctx.name);
       return { text, charged };
     } catch (e: any) {
