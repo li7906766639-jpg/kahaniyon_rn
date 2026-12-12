@@ -1,3 +1,5 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
 import { CONFIG } from '../config';
 import type { Story } from '../types';
 import { BASE_STORIES } from './baseStories';
@@ -28,15 +30,41 @@ export const BLANK = {
 };
 
 /// Apni website se content.json laata hai (jaise index.html laati hai).
-export async function loadContent(): Promise<Content> {
+/// Net na chale ya file na mile to null (taaki purana saved content na mite).
+export async function loadContent(): Promise<Content | null> {
   try {
     const url = CONFIG.siteUrl + 'content.json?t=' + Date.now();
     const r = await fetch(url);
-    if (!r.ok) return EMPTY_CONTENT;
+    if (!r.ok) return null;
     const j = await r.json();
+    if (!j || typeof j !== 'object') return null;
     return { edits: j.edits || {}, custom: j.custom || [] };
   } catch (e) {
-    return EMPTY_CONTENT;
+    return null;
+  }
+}
+
+const CKEY = 'kc.content.v1';
+
+/// Pichhli baar ka content phone se turant padho (app kholte hi kahaniyan dikh jayein).
+export async function loadCachedContent(): Promise<Content | null> {
+  try {
+    const raw = await AsyncStorage.getItem(CKEY);
+    if (!raw) return null;
+    const j = JSON.parse(raw);
+    if (!j || typeof j !== 'object') return null;
+    return { edits: j.edits || {}, custom: j.custom || [] };
+  } catch (e) {
+    return null;
+  }
+}
+
+/// Naya content phone me save karo. Bahut bada ho (base64 photos) to save nahi hota, app phir bhi chalti hai.
+export async function cacheContent(c: Content): Promise<void> {
+  try {
+    await AsyncStorage.setItem(CKEY, JSON.stringify(c));
+  } catch (e) {
+    // jagah kam ho to ignore
   }
 }
 
