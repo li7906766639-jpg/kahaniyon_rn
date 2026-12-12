@@ -1,12 +1,12 @@
 import React from 'react';
 import {
-  ImageBackground,
   StyleProp,
   StyleSheet,
   Text,
   View,
   ViewStyle,
 } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Path } from 'react-native-svg';
 
@@ -74,66 +74,66 @@ export function Cover({ story, kind, style, symStyle, children }: Props) {
 
   return (
     <View style={[styles.base, style]}>
+      {/* rang + nishaan hamesha neeche rehta hai: photo aane tak khali jagah nahi dikhti */}
+      <LinearGradient
+        colors={[story.c1, story.c2]}
+        start={{ x: 0.37, y: 0 }}
+        end={{ x: 0.63, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      <LinearGradient
+        colors={[rgba(story.glow, 0.38), 'rgba(0,0,0,0)']}
+        start={{ x: 1, y: 0 }}
+        end={{ x: 0.35, y: 0.6 }}
+        style={StyleSheet.absoluteFill}
+      />
+      <View
+        pointerEvents="none"
+        style={[styles.sym, big ? styles.symBig : styles.symSmall]}
+      >
+        <Svg width="100%" height="100%" viewBox="0 0 100 100">
+          {sym.map((e, i) =>
+            e.t === 'path' ? (
+              <Path
+                key={i}
+                d={e.d}
+                fill="none"
+                stroke={story.glow}
+                strokeWidth={2.4}
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              />
+            ) : (
+              <Circle
+                key={i}
+                cx={e.cx}
+                cy={e.cy}
+                r={e.r}
+                fill="none"
+                stroke={story.glow}
+                strokeWidth={2.4}
+              />
+            ),
+          )}
+        </Svg>
+      </View>
       {img ? (
-        <ImageBackground
-          source={{ uri: img }}
-          resizeMode="cover"
-          style={StyleSheet.absoluteFill}
-        >
+        <>
+          {/* photo ek baar download hoke phone me save ho jati hai, phir turant dikhti hai */}
+          <ExpoImage
+            source={{ uri: img }}
+            cachePolicy="memory-disk"
+            contentFit="cover"
+            transition={150}
+            recyclingKey={img}
+            style={StyleSheet.absoluteFill}
+          />
           <LinearGradient
             colors={['rgba(0,0,0,0.05)', 'rgba(0,0,0,0.6)']}
             style={StyleSheet.absoluteFill}
           />
-        </ImageBackground>
-      ) : (
-        <>
-          <LinearGradient
-            colors={[story.c1, story.c2]}
-            start={{ x: 0.37, y: 0 }}
-            end={{ x: 0.63, y: 1 }}
-            style={StyleSheet.absoluteFill}
-          />
-          <LinearGradient
-            colors={[rgba(story.glow, 0.38), 'rgba(0,0,0,0)']}
-            start={{ x: 1, y: 0 }}
-            end={{ x: 0.35, y: 0.6 }}
-            style={StyleSheet.absoluteFill}
-          />
-          <View
-            pointerEvents="none"
-            style={[
-              styles.sym,
-              big ? styles.symBig : styles.symSmall,
-            ]}
-          >
-            <Svg width="100%" height="100%" viewBox="0 0 100 100">
-              {sym.map((e, i) =>
-                e.t === 'path' ? (
-                  <Path
-                    key={i}
-                    d={e.d}
-                    fill="none"
-                    stroke={story.glow}
-                    strokeWidth={2.4}
-                    strokeLinejoin="round"
-                    strokeLinecap="round"
-                  />
-                ) : (
-                  <Circle
-                    key={i}
-                    cx={e.cx}
-                    cy={e.cy}
-                    r={e.r}
-                    fill="none"
-                    stroke={story.glow}
-                    strokeWidth={2.4}
-                  />
-                ),
-              )}
-            </Svg>
-          </View>
         </>
-      )}
+      ) : null}
       {children}
     </View>
   );
