@@ -78,7 +78,7 @@ function Main({ toast }: { toast: (msg: string) => void }) {
     prefetchImages(stories);
   }, [stories]);
   const opened = openId ? stories.find((s) => s.id === openId) || null : null;
-  const started = useMemo(() => continueList.(stories, chats), [stories, chats]);
+  const started = useMemo(() => continueList(stories, chats), [stories, chats]);
   const totalUnread = Object.keys(unread).reduce((n, k) => n + (unread[k] || 0), 0);
 
   // Taaza value ke liye refs (AI ka kaam beech me chalta hai)
