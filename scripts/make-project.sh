@@ -22,9 +22,60 @@ cp -r src appgen/src
 # Entry file: hamari App.tsx ko hi chalao
 cat > appgen/index.ts <<'TS'
 import { registerRootComponent } from 'expo';
-import App from './App';
+import React from 'react';
+import { ScrollView, Text, View } from 'react-native';
 
-registerRootComponent(App);
+declare const require: any;
+
+/* App me koi bhi galti aaye to khali safed screen ki jagah galti ka text dikhao. */
+function Fail({ title, msg }: { title: string; msg: string }) {
+  return React.createElement(
+    View,
+    { style: { flex: 1, backgroundColor: '#0d0d0f', padding: 24, paddingTop: 60 } },
+    React.createElement(
+      Text,
+      { style: { color: '#ff6b5e', fontSize: 20, fontWeight: '700', marginBottom: 12 } },
+      title,
+    ),
+    React.createElement(
+      ScrollView,
+      null,
+      React.createElement(Text, { selectable: true, style: { color: '#f5f2ee', fontSize: 13 } }, msg),
+    ),
+  );
+}
+
+class Boundary extends React.Component<{ children?: any }, { err: any }> {
+  state = { err: null as any };
+  static getDerivedStateFromError(err: any) {
+    return { err };
+  }
+  render() {
+    if (this.state.err) {
+      const e = this.state.err;
+      return React.createElement(Fail, {
+        title: 'App me ek galti aayi',
+        msg: String((e && (e.stack || e.message)) || e),
+      });
+    }
+    return this.props.children;
+  }
+}
+
+let Root: any;
+try {
+  const Inner = require('./App').default;
+  Root = function Safe() {
+    return React.createElement(Boundary, null, React.createElement(Inner));
+  };
+} catch (e: any) {
+  const msg = String((e && (e.stack || e.message)) || e);
+  Root = function Broken() {
+    return React.createElement(Fail, { title: 'App start nahi ho payi', msg });
+  };
+}
+
+registerRootComponent(Root);
 TS
 node -e "const fs=require('fs');const p='appgen/package.json';const j=JSON.parse(fs.readFileSync(p,'utf8'));j.main='index.ts';fs.writeFileSync(p,JSON.stringify(j,null,2));"
 
