@@ -85,7 +85,7 @@ export function HomeScreen(p: Props) {
   const byNew = useMemo(() => sortNew(L), [L]);
   const byPop = useMemo(() => sortPop(L, p.pop), [L, p.pop]);
   const hasChat = useMemo(
-    () => new Set(p.continueList?.map((s) => s.id)),
+    () => new Set(p.continueList.map((s) => s.id)),
     [p.continueList],
   );
   const popOf = (id: string) => p.pop[id] || 0;
