@@ -153,7 +153,7 @@ function Main({ toast }: { toast: (msg: string) => void }) {
   // Android ka back button
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (ov.length) {
+      if (ov?.length) {
         setOv((x) => x.slice(0, -1));
         return true;
       }
