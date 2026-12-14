@@ -47,8 +47,15 @@ type Props = {
   onSend: (text: string) => boolean;
   /// Suggestions (bulb): 3 chhote reply laao. Masla ho to error phenko.
   onHints: () => Promise<string[]>;
-  /// "Kahani aage badhao"
+  /// "Kahani aage badhao" (suggestions wali list me)
   onNext: () => void;
+  /// Aakhri AI message ke neeche: "Kahani aage badhao"
+  onContinue: (mid: string) => void;
+  /// Aakhri AI message ke neeche: "Dobara banao"
+  onRegen: (mid: string) => void;
+  /// Aakhri AI message ke neeche: "Awaaz mein suno" (jab tak nahi diya, button nahi dikhta)
+  onSpeak?: (mid: string, text: string) => void;
+  speakingId?: string | null;
 };
 
 /// Kahani ki "About" wali card: photos ya poster, kahani ka text, kitne coin lagenge.
@@ -118,6 +125,10 @@ export function ChatScreen({
   onSend,
   onHints,
   onNext,
+  onContinue,
+  onRegen,
+  onSpeak,
+  speakingId,
 }: Props) {
   const c = useColors();
   const { width: W } = useWindowDimensions();
@@ -128,6 +139,14 @@ export function ChatScreen({
   const scroller = useRef<ScrollView>(null);
 
   const messages = chat ? chat.messages.filter((m) => !!m.t && !m.h) : [];
+  // Aakhri AI message (sirf isi ke neeche aage badhao / dobara banao / awaaz ke button dikhte hain)
+  let lastAiId: string | null = null;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i].r === 'a') {
+      lastAiId = messages[i].id;
+      break;
+    }
+  }
   // Aakhri message aapka ho aur jawab na aaya ho (app band hua, net gaya) to dobara koshish ka option
   const lastRaw = chat && chat.messages.length ? chat.messages[chat.messages.length - 1] : null;
   const stalled = !busy && !error && !!lastRaw && lastRaw.r === 'u';
@@ -247,15 +266,48 @@ export function ChatScreen({
               </View>
             </View>
           ) : (
-            <View key={m.id} style={styles.row}>
-              <View style={[styles.bub, styles.bubA, { backgroundColor: c.ai }]}>
-                <RichText
-                  text={m.t}
-                  style={[styles.bubT, { color: c.aiText }]}
-                  emStyle={{ color: c.em }}
-                />
+            <React.Fragment key={m.id}>
+              <View style={styles.row}>
+                <View style={[styles.bub, styles.bubA, { backgroundColor: c.ai }]}>
+                  <RichText
+                    text={m.t}
+                    style={[styles.bubT, { color: c.aiText }]}
+                    emStyle={{ color: c.em }}
+                  />
+                </View>
               </View>
-            </View>
+              {m.id === lastAiId && !busy ? (
+                <View style={styles.acts}>
+                  <Pressable
+                    accessibilityLabel="Kahani aage badhao"
+                    onPress={() => onContinue(m.id)}
+                    style={styles.actBtn}
+                  >
+                    <Ionicons name="play-forward" size={19} color={c.muted} />
+                  </Pressable>
+                  <Pressable
+                    accessibilityLabel="Dobara banao"
+                    onPress={() => onRegen(m.id)}
+                    style={styles.actBtn}
+                  >
+                    <Ionicons name="refresh" size={20} color={c.muted} />
+                  </Pressable>
+                  {onSpeak ? (
+                    <Pressable
+                      accessibilityLabel="Awaaz mein suno"
+                      onPress={() => onSpeak(m.id, m.t)}
+                      style={styles.actBtn}
+                    >
+                      <Ionicons
+                        name={speakingId === m.id ? 'volume-high' : 'volume-high-outline'}
+                        size={20}
+                        color={speakingId === m.id ? c.red : c.muted}
+                      />
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : null}
+            </React.Fragment>
           ),
         )}
         {busy ? (
@@ -453,6 +505,8 @@ const styles = StyleSheet.create({
   bubU: { maxWidth: '82%', borderBottomRightRadius: 8 },
   bubT: { fontSize: 17, lineHeight: 26 },
   bubTyping: { paddingVertical: 10, paddingHorizontal: 16, borderRadius: 20, borderBottomLeftRadius: 8, alignSelf: 'flex-start' },
+  acts: { flexDirection: 'row', gap: 4, marginTop: -6, marginLeft: 4 },
+  actBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   composer: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 10 },
   retry: { alignSelf: 'flex-start', marginTop: 12, paddingVertical: 10, paddingHorizontal: 16, borderRadius: 99 },
   inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
