@@ -13,6 +13,8 @@ import {
   addUserMessage,
   ChatMap,
   continueList,
+  cutAfter,
+  cutFrom,
   loadChats,
   NEXT_MSG,
   removeChat,
@@ -333,6 +335,36 @@ function Main({ toast }: { toast: (msg: string) => void }) {
     runAi(id);
   };
 
+  /// Message ke neeche "aage badhao": us message ke baad ka sab hata kar chhupa message jata hai.
+  const continueFrom = (id: string, mid: string) => {
+    if (busyRef.current[id]) return;
+    const problem = gate();
+    if (problem) {
+      toast(problem);
+      return;
+    }
+    const next = addHiddenMessage(cutAfter(chatsRef.current, id, mid), id, NEXT_MSG);
+    chatsRef.current = next;
+    setChats(next);
+    setErrors((e) => ({ ...e, [id]: null }));
+    runAi(id);
+  };
+
+  /// "Dobara banao": aakhri AI jawab hata kar naya jawab.
+  const regenFrom = (id: string, mid: string) => {
+    if (busyRef.current[id]) return;
+    const problem = gate();
+    if (problem) {
+      toast(problem);
+      return;
+    }
+    const next = cutFrom(chatsRef.current, id, mid);
+    chatsRef.current = next;
+    setChats(next);
+    setErrors((e) => ({ ...e, [id]: null }));
+    runAi(id);
+  };
+
   const retry = (id: string) => {
     const problem = gate();
     if (problem) {
@@ -472,6 +504,8 @@ function Main({ toast }: { toast: (msg: string) => void }) {
         onSend={(t) => sendMessage(opened.id, t)}
         onHints={() => fetchHints(opened.id)}
         onNext={() => nextStory(opened.id)}
+        onContinue={(mid) => continueFrom(opened.id, mid)}
+        onRegen={(mid) => regenFrom(opened.id, mid)}
       />
     );
     showNav = false;
