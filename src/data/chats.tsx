@@ -134,6 +134,34 @@ export function removeChat(chats: ChatMap, storyId: string): ChatMap {
   return next;
 }
 
+/// "Dobara banao": is message se leke aage ka sab hatao (index.html ka regenFrom).
+export function cutFrom(
+  chats: ChatMap,
+  storyId: string,
+  mid: string,
+  now: number = Date.now(),
+): ChatMap {
+  const c = chats[storyId];
+  if (!c) return chats;
+  const idx = c.messages.findIndex((m) => m.id === mid);
+  if (idx < 0) return chats;
+  return { ...chats, [storyId]: { messages: c.messages.slice(0, idx), updated: now } };
+}
+
+/// "Kahani aage badhao" (message ke neeche): is message ke baad ka sab hatao, ye message rakho (index.html ka contFrom).
+export function cutAfter(
+  chats: ChatMap,
+  storyId: string,
+  mid: string,
+  now: number = Date.now(),
+): ChatMap {
+  const c = chats[storyId];
+  if (!c) return chats;
+  const idx = c.messages.findIndex((m) => m.id === mid);
+  if (idx < 0) return chats;
+  return { ...chats, [storyId]: { messages: c.messages.slice(0, idx + 1), updated: now } };
+}
+
 /// Narration ke star: har paragraph me star jodi me honi chahiye. Adhoora star band kar do.
 export function fixStars(t: string): string {
   const parts = String(t || '').split(/(\n\s*\n)/);
