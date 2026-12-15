@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -19,6 +22,7 @@ import { Cover, CoverTitle } from '../components/Cover';
 import { RichText } from '../components/RichText';
 import { TypingDots } from '../components/TypingDots';
 import { Chat, COIN_COST, MSG_MAX } from '../data/chats';
+import { loadImg } from '../data/photoStore';
 import { useColors } from '../theme';
 import type { Story } from '../types';
 
@@ -56,6 +60,10 @@ type Props = {
   /// Aakhri AI message ke neeche: "Awaaz mein suno" (jab tak nahi diya, button nahi dikhta)
   onSpeak?: (mid: string, text: string) => void;
   speakingId?: string | null;
+  /// Camera button (scene ki photo). Jab tak nahi diya, button nahi dikhta.
+  onPhoto?: (mid: string) => void;
+  /// Jis message ki photo abhi ban rahi hai
+  imgBusyId?: string | null;
 };
 
 /// Kahani ki "About" wali card: photos ya poster, kahani ka text, kitne coin lagenge.
@@ -111,6 +119,52 @@ function AboutCard({ story, innerWidth }: { story: Story; innerWidth: number }) 
   );
 }
 
+/// Message ke neeche scene ki photo (tap karo to bada dikhta hai).
+function SceneImg({
+  imgKey,
+  width,
+  onZoom,
+}: {
+  imgKey: string;
+  width: number;
+  onZoom: (uri: string) => void;
+}) {
+  const c = useColors();
+  const [uri, setUri] = useState('');
+  const [done, setDone] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    setDone(false);
+    loadImg(imgKey).then((u) => {
+      if (!alive) return;
+      setUri(u);
+      setDone(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [imgKey]);
+  const h = Math.round((width * 4) / 3);
+  if (!uri) {
+    return (
+      <View style={[styles.genph, { width, backgroundColor: c.surface, borderColor: c.line }]}>
+        <Text style={{ color: c.muted, fontSize: 14, textAlign: 'center' }}>
+          {done ? 'Ye photo ab phone me nahi mili. Camera dabakar dobara banao.' : 'Photo load ho rahi hai...'}
+        </Text>
+      </View>
+    );
+  }
+  return (
+    <Pressable accessibilityLabel="Photo bada karo" onPress={() => onZoom(uri)}>
+      <Image
+        source={{ uri }}
+        resizeMode="cover"
+        style={{ width, height: h, borderRadius: 16, backgroundColor: c.surface2 }}
+      />
+    </Pressable>
+  );
+}
+
 export function ChatScreen({
   story,
   chat,
@@ -129,6 +183,8 @@ export function ChatScreen({
   onRegen,
   onSpeak,
   speakingId,
+  onPhoto,
+  imgBusyId,
 }: Props) {
   const c = useColors();
   const { width: W } = useWindowDimensions();
@@ -137,6 +193,7 @@ export function ChatScreen({
   const [tray, setTray] = useState<{ loading: boolean; items: string[] } | null>(null);
   const trayId = useRef(0);
   const scroller = useRef<ScrollView>(null);
+  const [zoom, setZoom] = useState<string | null>(null);
 
   const messages = chat ? chat.messages.filter((m) => !!m.t && !m.h) : [];
   // Aakhri AI message (sirf isi ke neeche aage badhao / dobara banao / awaaz ke button dikhte hain)
@@ -152,6 +209,7 @@ export function ChatScreen({
   const stalled = !busy && !error && !!lastRaw && lastRaw.r === 'u';
   const opening = (story.opening || '').replace(/\{user\}/g, userName);
   const has = text.trim().length > 0;
+  const picW = Math.round((W - 32) * 0.72);
   const canSend = has && !busy;
 
   useEffect(() => {
@@ -276,6 +334,16 @@ export function ChatScreen({
                   />
                 </View>
               </View>
+              {imgBusyId === m.id ? (
+                <View style={[styles.genph, { width: picW, backgroundColor: c.surface, borderColor: c.line }]}>
+                  <ActivityIndicator color={c.muted} />
+                  <Text style={{ color: c.muted, fontSize: 14, marginTop: 8 }}>
+                    Scene ki photo ban rahi hai...
+                  </Text>
+                </View>
+              ) : m.img ? (
+                <SceneImg imgKey={m.img} width={picW} onZoom={setZoom} />
+              ) : null}
               {m.id === lastAiId && !busy ? (
                 <View style={styles.acts}>
                   <Pressable
@@ -302,6 +370,20 @@ export function ChatScreen({
                         name={speakingId === m.id ? 'volume-high' : 'volume-high-outline'}
                         size={20}
                         color={speakingId === m.id ? c.red : c.muted}
+                      />
+                    </Pressable>
+                  ) : null}
+                  {onPhoto ? (
+                    <Pressable
+                      accessibilityLabel={m.img ? 'Photo dobara banao' : 'Is scene ki photo banao'}
+                      onPress={() => onPhoto(m.id)}
+                      disabled={!!imgBusyId}
+                      style={[styles.actBtn, imgBusyId ? { opacity: 0.4 } : null]}
+                    >
+                      <Ionicons
+                        name={m.img ? 'camera' : 'camera-outline'}
+                        size={21}
+                        color={m.img ? c.red : c.muted}
                       />
                     </Pressable>
                   ) : null}
@@ -443,6 +525,14 @@ export function ChatScreen({
         </View>
       </View>
 
+      <Modal visible={!!zoom} transparent animationType="fade" onRequestClose={() => setZoom(null)}>
+        <Pressable style={styles.zoomBg} onPress={() => setZoom(null)}>
+          {zoom ? (
+            <Image source={{ uri: zoom }} resizeMode="contain" style={{ width: '100%', height: '100%' }} />
+          ) : null}
+        </Pressable>
+      </Modal>
+
       <ChatMenu
         open={menuOpen}
         onClose={() => setMenuOpen(false)}
@@ -507,6 +597,15 @@ const styles = StyleSheet.create({
   bubTyping: { paddingVertical: 10, paddingHorizontal: 16, borderRadius: 20, borderBottomLeftRadius: 8, alignSelf: 'flex-start' },
   acts: { flexDirection: 'row', gap: 4, marginTop: -6, marginLeft: 4 },
   actBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  genph: {
+    borderWidth: 1,
+    borderRadius: 16,
+    paddingVertical: 28,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  zoomBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.94)', alignItems: 'center', justifyContent: 'center' },
   composer: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 10 },
   retry: { alignSelf: 'flex-start', marginTop: 12, paddingVertical: 10, paddingHorizontal: 16, borderRadius: 99 },
   inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
