@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { generateHints } from './src/ai/hints';
+import { generateScenePhoto, getPhotoCfg } from './src/ai/photo';
 import { generateReply } from './src/ai/reply';
 import { BottomNav, NavKey } from './src/components/Chrome';
 import { Toast } from './src/components/Toast';
@@ -15,11 +16,14 @@ import {
   continueList,
   cutAfter,
   cutFrom,
+  imgKeysCut,
+  imgKeysOf,
   loadChats,
   NEXT_MSG,
   removeChat,
   resetChat,
   saveChats,
+  setMsgImg,
 } from './src/data/chats';
 import {
   DEFAULT_PROFILE,
@@ -30,9 +34,11 @@ import {
 } from './src/data/profile';
 import { CONFIG } from './src/config';
 import { mergeInfo } from './src/data/appInfo';
+import { dropImgs, newImgKey, saveImg } from './src/data/photoStore';
 import { prefetchImages } from './src/data/prefetch';
 import { savePays } from './src/data/coins';
 import { shareText } from './src/data/share';
+import { speakText, stopSpeech } from './src/data/speak';
 import {
   Content,
   cacheContent,
@@ -71,9 +77,15 @@ function Main({ toast }: { toast: (msg: string) => void }) {
   const [retrying, setRetrying] = useState<Flags>({});
   const [errors, setErrors] = useState<Record<string, string | null>>({});
   const [unread, setUnread] = useState<Record<string, number>>({});
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const speakTok = useRef(0);
+  const [imgBusy, setImgBusy] = useState<string | null>(null);
+  const imgBusyRef = useRef<string | null>(null);
 
   const info = useMemo(() => mergeInfo(cloud), [cloud]);
   const stories = useMemo(() => mergeStories(content), [content]);
+  // Creator ne photo ki setting bheji ho tabhi camera button dikhta hai
+  const photoCfg = useMemo(() => getPhotoCfg(info), [info]);
 
   // Saari photos peeche se download karke phone me save karo
   useEffect(() => {
@@ -343,6 +355,7 @@ function Main({ toast }: { toast: (msg: string) => void }) {
       toast(problem);
       return;
     }
+    dropImgs(imgKeysCut(chatsRef.current, id, mid, true));
     const next = addHiddenMessage(cutAfter(chatsRef.current, id, mid), id, NEXT_MSG);
     chatsRef.current = next;
     setChats(next);
@@ -358,12 +371,119 @@ function Main({ toast }: { toast: (msg: string) => void }) {
       toast(problem);
       return;
     }
+    dropImgs(imgKeysCut(chatsRef.current, id, mid, false));
     const next = cutFrom(chatsRef.current, id, mid);
     chatsRef.current = next;
     setChats(next);
     setErrors((e) => ({ ...e, [id]: null }));
     runAi(id);
   };
+
+  /// Photo se pehle ki jaanch: login, phone aur (agar photo ke coins lagte hain) coins.
+  const gatePhoto = (cost: number): string | null => {
+    const login = gateLogin();
+    if (login) return login;
+    if (cost > 0) {
+      if (auth.coins == null) return 'Coins load ho rahe hain, ek second ruko...';
+      if (auth.coins < cost) {
+        const st = openIdRef.current ? storiesRef.current.find((x) => x.id === openIdRef.current) : null;
+        setBuyFrom(st ? { id: st.id, title: st.title } : null);
+        pushOv('coins');
+        return 'Photo ke liye ' + cost + ' coins chahiye. Naye coins kharido.';
+      }
+    }
+    return null;
+  };
+
+  /// Camera button: is message ke scene ki photo banao (creator.html ke genPhoto jaisa).
+  const makePhoto = async (id: string, mid: string) => {
+    const cfg = photoCfg;
+    if (!cfg || imgBusyRef.current) return;
+    const story = storiesRef.current.find((s) => s.id === id);
+    const chat = chatsRef.current[id];
+    const msg = chat && chat.messages.find((m) => m.id === mid);
+    if (!story || !chat || !msg || !msg.t) return;
+    const problem = gatePhoto(cfg.coins);
+    if (problem) {
+      toast(problem);
+      return;
+    }
+    imgBusyRef.current = mid;
+    setImgBusy(mid);
+    try {
+      const r = await generateScenePhoto(
+        story,
+        chat,
+        mid,
+        { name: profileRef.current.name, getToken: auth.getToken },
+        cfg,
+      );
+      const key = newImgKey();
+      const saved = await saveImg(key, r.dataUrl);
+      const cur = chatsRef.current[id];
+      const now = cur && cur.messages.find((m) => m.id === mid);
+      if (!now) {
+        // photo banate waqt wo message hat gaya
+        dropImgs([key]);
+      } else {
+        const old = now.img;
+        const next = setMsgImg(chatsRef.current, id, mid, key);
+        chatsRef.current = next;
+        setChats(next);
+        if (old) dropImgs([old]);
+        if (cfg.coins > 0) auth.spend(cfg.coins);
+        toast(
+          saved
+            ? 'Photo ban gayi' + (r.hadRef ? '' : ' (reference photo nahi thi)')
+            : 'Photo ban gayi, par bahut badi hai isliye app band karne ke baad nahi dikhegi',
+        );
+      }
+    } catch (e: any) {
+      toast('Photo nahi ban payi: ' + ((e && e.message) || e));
+    }
+    imgBusyRef.current = null;
+    setImgBusy(null);
+  };
+
+  /// "Awaaz mein suno": dobara dabane par ruk jati hai (index.html ka speakMsg).
+  const speakMsg = async (mid: string, text: string) => {
+    if (speakingId === mid) {
+      speakTok.current++;
+      stopSpeech();
+      setSpeakingId(null);
+      return;
+    }
+    stopSpeech();
+    const my = ++speakTok.current;
+    setSpeakingId(mid);
+    try {
+      await speakText(text, {
+        gender: infoRef.current.voiceGender,
+        rate: Number(infoRef.current.voiceRate) || 1,
+        onDone: () => {
+          if (speakTok.current === my) setSpeakingId(null);
+        },
+        onError: () => {
+          if (speakTok.current === my) {
+            setSpeakingId(null);
+            toast('Awaaz mein dikkat aayi');
+          }
+        },
+      });
+    } catch (e) {
+      if (speakTok.current === my) {
+        setSpeakingId(null);
+        toast('Awaaz mein dikkat aayi');
+      }
+    }
+  };
+
+  // Chat se bahar jao to awaaz band
+  useEffect(() => {
+    speakTok.current++;
+    stopSpeech();
+    setSpeakingId(null);
+  }, [openId]);
 
   const retry = (id: string) => {
     const problem = gate();
@@ -376,6 +496,7 @@ function Main({ toast }: { toast: (msg: string) => void }) {
 
   // ---- teen-dot menu ke kaam ----
   const restartChat = (id: string) => {
+    dropImgs(imgKeysOf(chatsRef.current[id]));
     const next = resetChat(chatsRef.current, id);
     chatsRef.current = next;
     setChats(next);
@@ -385,6 +506,7 @@ function Main({ toast }: { toast: (msg: string) => void }) {
   };
 
   const deleteChat = (id: string) => {
+    dropImgs(imgKeysOf(chatsRef.current[id]));
     const next = removeChat(chatsRef.current, id);
     chatsRef.current = next;
     setChats(next);
@@ -415,6 +537,7 @@ function Main({ toast }: { toast: (msg: string) => void }) {
   };
 
   const eraseAll = async () => {
+    Object.keys(chatsRef.current).forEach((k) => dropImgs(imgKeysOf(chatsRef.current[k])));
     chatsRef.current = {};
     setChats({});
     saveChats({});
@@ -506,6 +629,10 @@ function Main({ toast }: { toast: (msg: string) => void }) {
         onNext={() => nextStory(opened.id)}
         onContinue={(mid) => continueFrom(opened.id, mid)}
         onRegen={(mid) => regenFrom(opened.id, mid)}
+        onSpeak={speakMsg}
+        speakingId={speakingId}
+        onPhoto={photoCfg ? (mid) => makePhoto(opened.id, mid) : undefined}
+        imgBusyId={imgBusy}
       />
     );
     showNav = false;
