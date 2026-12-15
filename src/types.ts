@@ -23,4 +23,8 @@ export type Story = {
   gender: string;
   createdAt: number;
   narr?: boolean;
+  /// Character ke chehre ki reference photo (scene ki photo me chehra ek jaisa rakhne ke liye)
+  faceRef?: string;
+  /// Is character ki photo ke khaas rules (creator likhta hai)
+  imgRules?: string;
 };
