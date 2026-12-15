@@ -3,7 +3,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Story } from '../types';
 
 /// Ek message. r: 'u' = user, 'a' = AI.
-export type Msg = { id: string; r: 'a' | 'u'; t: string; ts: number; h?: boolean };
+/// img = us message ki scene-photo ka naam (photo phone me alag save hoti hai).
+export type Msg = { id: string; r: 'a' | 'u'; t: string; ts: number; h?: boolean; img?: string };
 export type Chat = { messages: Msg[]; updated: number };
 export type ChatMap = Record<string, Chat>;
 
@@ -160,6 +161,39 @@ export function cutAfter(
   const idx = c.messages.findIndex((m) => m.id === mid);
   if (idx < 0) return chats;
   return { ...chats, [storyId]: { messages: c.messages.slice(0, idx + 1), updated: now } };
+}
+
+/// Message ke saath scene ki photo ka naam jodo.
+export function setMsgImg(chats: ChatMap, storyId: string, mid: string, img: string): ChatMap {
+  const c = chats[storyId];
+  if (!c) return chats;
+  return {
+    ...chats,
+    [storyId]: { ...c, messages: c.messages.map((m) => (m.id === mid ? { ...m, img } : m)) },
+  };
+}
+
+/// Is chat ki saari photos ke naam.
+export function imgKeysOf(c: Chat | undefined): string[] {
+  if (!c) return [];
+  return c.messages.map((m) => m.img || '').filter(Boolean);
+}
+
+/// cutFrom / cutAfter jin messages ko hatayenge unki photos ke naam. keepSelf = true to ye message rehta hai.
+export function imgKeysCut(
+  chats: ChatMap,
+  storyId: string,
+  mid: string,
+  keepSelf: boolean,
+): string[] {
+  const c = chats[storyId];
+  if (!c) return [];
+  const idx = c.messages.findIndex((m) => m.id === mid);
+  if (idx < 0) return [];
+  return c.messages
+    .slice(keepSelf ? idx + 1 : idx)
+    .map((m) => m.img || '')
+    .filter(Boolean);
 }
 
 /// Narration ke star: har paragraph me star jodi me honi chahiye. Adhoora star band kar do.
