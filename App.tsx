@@ -288,6 +288,13 @@ function Main({ toast }: { toast: (msg: string) => void }) {
       const next = addAiMessage(chatsRef.current, id, r.text);
       chatsRef.current = next;
       setChats(next);
+      if (r.cut) {
+        toast(
+          'Jawab adhura ruk gaya (' +
+            (r.cut === 'CONNECTION' ? 'network beech me kat gaya' : r.cut) +
+            '). "Kahani aage badhao" dabakar aage badha sakte ho.',
+        );
+      }
       if (r.charged) auth.refreshCoins();
       else auth.spend(COIN_COST);
       if (openIdRef.current !== id) {
