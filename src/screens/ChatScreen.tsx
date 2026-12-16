@@ -4,6 +4,8 @@ import {
   Image,
   KeyboardAvoidingView,
   Modal,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   Platform,
   Pressable,
   ScrollView,
@@ -194,6 +196,10 @@ export function ChatScreen({
   const trayId = useRef(0);
   const scroller = useRef<ScrollView>(null);
   const [zoom, setZoom] = useState<string | null>(null);
+  // Chat neeche se dikhe: pehli baar bina animation ke neeche, aur "neeche jao" button
+  const stick = useRef(true); // neeche ke paas hain to naye message par neeche jao
+  const [placed, setPlaced] = useState(false); // pehli baar neeche pahunch gaye
+  const [showDown, setShowDown] = useState(false);
 
   const messages = chat ? chat.messages.filter((m) => !!m.t && !m.h) : [];
   // Aakhri AI message (sirf isi ke neeche aage badhao / dobara banao / awaaz ke button dikhte hain)
@@ -212,12 +218,45 @@ export function ChatScreen({
   const picW = Math.round((W - 32) * 0.72);
   const canSend = has && !busy;
 
+  // Kabhi bhi chat chhupi na reh jaye (zaroori nahi, bas safety)
   useEffect(() => {
+    const t = setTimeout(() => setPlaced(true), 700);
+    return () => clearTimeout(t);
+  }, []);
+
+  // Naya message aaye to neeche jao (agar aap upar padh rahe ho to nahi; aap khud bhejo to hamesha)
+  useEffect(() => {
+    if (!placed) return;
+    const last = messages.length ? messages[messages.length - 1] : null;
+    if (last && last.r === 'u') stick.current = true;
     const t = setTimeout(() => {
-      if (scroller.current) scroller.current.scrollToEnd({ animated: true });
+      if (stick.current && scroller.current) scroller.current.scrollToEnd({ animated: true });
     }, 60);
     return () => clearTimeout(t);
-  }, [messages.length, busy, error]);
+  }, [messages.length, busy, error, placed]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const onScrollMsgs = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const m = e.nativeEvent;
+    const dist = m.contentSize.height - (m.contentOffset.y + m.layoutMeasurement.height);
+    stick.current = dist < 140;
+    setShowDown(dist > 260);
+  };
+
+  const onMsgsSize = () => {
+    if (!placed) {
+      // pehli baar: seedha neeche, bina animation ke
+      if (scroller.current) scroller.current.scrollToEnd({ animated: false });
+      setTimeout(() => setPlaced(true), 50);
+      return;
+    }
+    if (stick.current && scroller.current) scroller.current.scrollToEnd({ animated: true });
+  };
+
+  const goDown = () => {
+    stick.current = true;
+    setShowDown(false);
+    if (scroller.current) scroller.current.scrollToEnd({ animated: true });
+  };
 
   const send = () => {
     if (!canSend) return;
@@ -293,11 +332,15 @@ export function ChatScreen({
       </View>
 
       {/* messages */}
+      <View style={{ flex: 1 }}>
       <ScrollView
         ref={scroller}
-        style={{ flex: 1 }}
+        style={{ flex: 1, opacity: placed ? 1 : 0 }}
         contentContainerStyle={styles.body}
         keyboardShouldPersistTaps="handled"
+        onScroll={onScrollMsgs}
+        scrollEventThrottle={64}
+        onContentSizeChange={onMsgsSize}
       >
         <Text style={[styles.pw, { color: c.muted }]}>Powered by AI</Text>
         <AboutCard story={story} innerWidth={W - 32 - 28} />
@@ -429,6 +472,16 @@ export function ChatScreen({
           </View>
         ) : null}
       </ScrollView>
+      {showDown && placed ? (
+        <Pressable
+          accessibilityLabel="Neeche jao"
+          onPress={goDown}
+          style={[styles.downBtn, { backgroundColor: c.surface, borderColor: c.line }]}
+        >
+          <Ionicons name="arrow-down" size={22} color={c.text} />
+        </Pressable>
+      ) : null}
+      </View>
 
       {/* neeche ka message box */}
       <View style={[styles.composer, { backgroundColor: c.bg }]}>
@@ -606,6 +659,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   zoomBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.94)', alignItems: 'center', justifyContent: 'center' },
+  downBtn: {
+    position: 'absolute',
+    right: 14,
+    bottom: 10,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.35,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 6,
+  },
   composer: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 10 },
   retry: { alignSelf: 'flex-start', marginTop: 12, paddingVertical: 10, paddingHorizontal: 16, borderRadius: 99 },
   inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
