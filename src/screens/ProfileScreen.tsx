@@ -87,8 +87,8 @@ export function ProfileScreen(p: Props) {
   const user = auth.user;
   const name = p.profile.name && p.profile.name !== 'Tum' ? p.profile.name : (user.email || '').split('@')[0];
   const balSize = Math.max(30, Math.min(48, Math.round(W * 0.115)));
-  // 2 barabar kolum (20 + 20 padding, 12 beech ka gap) — isse left-right scroll kabhi nahi banta
-  const itemW = Math.floor((W - 40 - 12) / 2);
+  // 2 barabar kolum (20 + 20 padding, 12 beech ka gap) + thodi extra jagah, taaki doosra dibba neeche na jaye
+  const itemW = Math.floor((W - 40 - 16) / 2);
   const brand = (p.info.appName as string) || CONFIG.appName;
 
   const act = async (k: string) => {
@@ -109,6 +109,8 @@ export function ProfileScreen(p: Props) {
       else if (r === 'failed') p.toast('Share nahi ho paya');
     } else if (k === 'logout') {
       await auth.signOut();
+      // Logout ke baad welcome screen wapas aati hai (index.html jaisa)
+      p.onSaveProfile({ ...p.profile, onboarded: false });
       p.toast('Logout ho gaya');
     }
   };
