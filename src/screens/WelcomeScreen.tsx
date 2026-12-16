@@ -217,6 +217,13 @@ export function WelcomeScreen({ info, profile, onFinish, toast }: Props) {
   /* ---------- screen ---------- */
 
   const step: 'choose' | 'email' | 'details' = user ? 'details' : mode;
+  // Jaankari wali screen chhoti aur tight (jagah kam), baaki screens waisi hi
+  const cmp = step === 'details';
+  const fieldC = [
+    styles.input,
+    styles.inputC,
+    { backgroundColor: c.surface, borderColor: c.line, color: c.text },
+  ];
 
   return (
     <KeyboardAvoidingView
@@ -224,17 +231,17 @@ export function WelcomeScreen({ info, profile, onFinish, toast }: Props) {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <ScrollView
-        contentContainerStyle={styles.body}
+        contentContainerStyle={[styles.body, cmp && styles.bodyC]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <Text style={[styles.logo, { color: c.text, fontFamily: DISPLAY_FONT }]}>
+        <Text style={[styles.logo, cmp && styles.logoC, { color: c.text, fontFamily: DISPLAY_FONT }]}>
           {brand}
           <Text style={{ color: PINK }}>.</Text>
         </Text>
-        <Text style={[styles.sub, { color: c.muted }]}>
+        <Text style={[styles.sub, cmp && styles.subC, { color: c.muted }]}>
           {step === 'details'
-            ? 'Shuru karne se pehle apni thodi si jaankari bata do'
+            ? 'Apni thodi si jaankari bata do'
             : 'Shuru karne ke liye pehle login karo'}
         </Text>
 
@@ -331,58 +338,60 @@ export function WelcomeScreen({ info, profile, onFinish, toast }: Props) {
 
         {step === 'details' ? (
           <View style={styles.box}>
-            <View style={styles.okBox}>
-              <Text style={[styles.okT, { color: c.text }]}>
+            <View style={[styles.okBox, styles.okBoxC]}>
+              <Text style={[styles.okT, { color: c.text }]} numberOfLines={1}>
                 {'\u2713 Login ho gaya: '}
                 <Text style={{ fontWeight: '700' }}>{user ? user.email || 'account' : ''}</Text>
               </Text>
             </View>
 
-            <Text style={[styles.label, { color: c.text }]}>Tumhara naam</Text>
+            <Text style={[styles.labelC, { color: c.text }]}>Tumhara naam</Text>
             <TextInput
               value={name}
               onChangeText={setName}
               placeholder="Naam likho"
               placeholderTextColor={c.muted}
-              style={field}
+              style={fieldC}
             />
 
-            <Text style={[styles.label, { color: c.text }]}>Phone number</Text>
+            <Text style={[styles.labelC, { color: c.text }]}>Phone number</Text>
             <TextInput
               value={phone}
               onChangeText={setPhone}
               placeholder="+91XXXXXXXXXX"
               placeholderTextColor={c.muted}
               keyboardType="phone-pad"
-              style={field}
+              style={fieldC}
             />
 
-            <Text style={[styles.label, { color: c.text }]}>Tum (optional)</Text>
-            <View style={styles.gRow}>
-              {(['male', 'female'] as const).map((g) => {
-                const on = gender === g;
-                return (
-                  <Pressable
-                    key={g}
-                    accessibilityLabel={g === 'male' ? 'Male' : 'Female'}
-                    onPress={() => setGender(on ? '' : g)}
-                    style={[
-                      styles.gchip,
-                      { backgroundColor: on ? PINK : c.surface2, borderColor: on ? PINK : c.line },
-                    ]}
-                  >
-                    <Text style={{ color: on ? '#1a0b12' : c.text, fontWeight: '700', fontSize: 16 }}>
-                      {g === 'male' ? 'Male' : 'Female'}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+            <View style={styles.gLine}>
+              <Text style={[styles.labelC, { color: c.text, marginBottom: 0 }]}>Tum (optional)</Text>
+              <View style={styles.gRowC}>
+                {(['male', 'female'] as const).map((g) => {
+                  const on = gender === g;
+                  return (
+                    <Pressable
+                      key={g}
+                      accessibilityLabel={g === 'male' ? 'Male' : 'Female'}
+                      onPress={() => setGender(on ? '' : g)}
+                      style={[
+                        styles.gchipC,
+                        { backgroundColor: on ? PINK : c.surface2, borderColor: on ? PINK : c.line },
+                      ]}
+                    >
+                      <Text style={{ color: on ? '#1a0b12' : c.text, fontWeight: '700', fontSize: 15 }}>
+                        {g === 'male' ? 'Male' : 'Female'}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
             </View>
-            <Text style={[styles.small, { color: c.muted }]}>
+            <Text style={[styles.smallC, { color: c.muted }]}>
               Ye sirf support aur tumhare experience ke liye hai, kisi ko dikhta nahi.
             </Text>
 
-            <Text style={[styles.label, { color: c.text }]}>Janam tarikh (Date of birth)</Text>
+            <Text style={[styles.labelC, { color: c.text }]}>Janam tarikh (Date of birth)</Text>
             <View style={styles.dobRow}>
               <TextInput
                 value={dd}
@@ -395,7 +404,7 @@ export function WelcomeScreen({ info, profile, onFinish, toast }: Props) {
                 placeholderTextColor={c.muted}
                 keyboardType="number-pad"
                 maxLength={2}
-                style={[...field, styles.dobSmall]}
+                style={[...fieldC, styles.dobSmall]}
               />
               <TextInput
                 ref={mRef}
@@ -409,7 +418,7 @@ export function WelcomeScreen({ info, profile, onFinish, toast }: Props) {
                 placeholderTextColor={c.muted}
                 keyboardType="number-pad"
                 maxLength={2}
-                style={[...field, styles.dobSmall]}
+                style={[...fieldC, styles.dobSmall]}
               />
               <TextInput
                 ref={yRef}
@@ -419,22 +428,22 @@ export function WelcomeScreen({ info, profile, onFinish, toast }: Props) {
                 placeholderTextColor={c.muted}
                 keyboardType="number-pad"
                 maxLength={4}
-                style={[...field, styles.dobBig]}
+                style={[...fieldC, styles.dobBig]}
               />
             </View>
-            <Text style={[styles.small, { color: c.muted }]}>
+            <Text style={[styles.smallC, { color: c.muted }]}>
               Ye app sirf <Text style={{ fontWeight: '700' }}>18 saal ya usse zyada</Text> umar walon ke liye hai.
             </Text>
 
             <Pressable
               accessibilityLabel="Shuru karo"
               onPress={finish}
-              style={[styles.btn, styles.startBtn, { backgroundColor: PINK, opacity: user && adult ? 1 : 0.5 }]}
+              style={[styles.btn, styles.startBtnC, { backgroundColor: PINK, opacity: user && adult ? 1 : 0.5 }]}
             >
               <Text style={styles.btnT}>Shuru karo</Text>
             </Pressable>
 
-            <Pressable onPress={otherAccount} style={styles.linkBtn}>
+            <Pressable onPress={otherAccount} style={styles.linkBtnC}>
               <Text style={[styles.link, { color: c.muted }]}>Dusre account se login karo</Text>
             </Pressable>
           </View>
@@ -519,4 +528,25 @@ const styles = StyleSheet.create({
   dobRow: { flexDirection: 'row', gap: 10 },
   dobSmall: { flex: 1, textAlign: 'center', paddingHorizontal: 6 },
   dobBig: { flex: 1.6, textAlign: 'center', paddingHorizontal: 6 },
+  // ---- Jaankari wali screen: chhota aur tight ----
+  bodyC: { paddingTop: 20, paddingBottom: 24 },
+  logoC: { fontSize: 34 },
+  subC: { fontSize: 14, marginTop: 2, marginBottom: 14, lineHeight: 20 },
+  inputC: { height: 46, marginBottom: 8, fontSize: 16 },
+  labelC: { fontSize: 14, fontWeight: '600', marginBottom: 5, marginTop: 2 },
+  okBoxC: { paddingVertical: 8, marginBottom: 10 },
+  gLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 2, marginBottom: 4 },
+  gRowC: { flexDirection: 'row', gap: 8 },
+  gchipC: {
+    height: 38,
+    minWidth: 84,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  smallC: { fontSize: 12.5, lineHeight: 17, marginBottom: 8 },
+  startBtnC: { height: 50, marginTop: 10 },
+  linkBtnC: { alignSelf: 'center', paddingVertical: 8, paddingHorizontal: 10, marginTop: 2 },
 });
