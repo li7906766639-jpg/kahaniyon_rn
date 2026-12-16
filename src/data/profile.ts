@@ -1,8 +1,25 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-export type Profile = { name: string; phone: string; avatar: string };
+export type Profile = {
+  name: string;
+  phone: string;
+  avatar: string;
+  /// 'male' / 'female' / '' (optional)
+  gender?: string;
+  /// Janam tarikh, YYYY-MM-DD
+  dob?: string;
+  /// Welcome screen poori ho chuki hai (login + jaankari + 18+)
+  onboarded?: boolean;
+};
 
-export const DEFAULT_PROFILE: Profile = { name: 'Tum', phone: '', avatar: '' };
+export const DEFAULT_PROFILE: Profile = {
+  name: 'Tum',
+  phone: '',
+  avatar: '',
+  gender: '',
+  dob: '',
+  onboarded: false,
+};
 
 const KEY = 'kc.profile.v1';
 
@@ -18,6 +35,9 @@ export async function loadProfile(): Promise<Profile> {
       name: typeof j.name === 'string' && j.name.trim() ? j.name.trim() : 'Tum',
       phone: typeof j.phone === 'string' ? j.phone : '',
       avatar: typeof j.avatar === 'string' ? j.avatar : '',
+      gender: j.gender === 'male' || j.gender === 'female' ? j.gender : '',
+      dob: typeof j.dob === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(j.dob) ? j.dob : '',
+      onboarded: j.onboarded === true,
     };
   } catch (e) {
     return DEFAULT_PROFILE;
