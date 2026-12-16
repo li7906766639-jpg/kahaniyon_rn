@@ -42,6 +42,15 @@ const HEAD_YESNO =
 export const PHOTO_FIXED_END: string =
   'Agar upar ke do rules takrayein to jo baad me likha hai wo jeetega. Ek seema jo malik ke rules bhi nahi badal sakte: koi nagnata (nudity) nahi aur koi yaun (sexual) content nahi. Image prompt ENGLISH me likho (kahani Hinglish me hai) aur SIRF prompt likho, aur kuch nahi.';
 
+/* ---------- 3b) Reference photo ke saath bheji jaane wali aakhri line ----------
+   Jab character ki reference photo (chehre ki photo) photo banane wali service ko bhejte hain, tab wo
+   kabhi-kabhi usi photo ko thoda badal ke (sirf rang badal ke) wapas de deti hai, naya scene nahi banati.
+   Ye line usse rokti hai. Ye ENGLISH me hai kyunki photo banane wali service English samajhti hai.
+   Matlab: naya scene bilkul waisa banao jaisa upar likha hai; reference photo sirf chehre, hairstyle aur
+   skin tone ke liye lo; uska pose, crop, kapde, background, rang ya roshni copy mat karo. */
+export const PHOTO_REF_GUARD: string =
+  " IMPORTANT: create a brand-new scene exactly as described above. Use the attached reference photo ONLY for the main character's face, hairstyle and skin tone. Do NOT copy the reference photo's pose, framing, close-up crop, clothing, background, colors or lighting.";
+
 /* ---------- 4) System text banana (code isse khud chalata hai) ---------- */
 export function sceneSystemText(o: {
   sys: string;
