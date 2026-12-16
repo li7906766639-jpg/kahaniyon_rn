@@ -80,7 +80,9 @@ export function HomeScreen(p: Props) {
 
   const L = p.stories;
   const heroW = W - PAD * 2;
-  const gridW = Math.floor((W - PAD * 2 - 14) / 2);
+  // Do card ek line me: beech ki jagah (space-between) card nahi, isliye thodi si extra jagah chhodi hai
+  // (pehle ekdam barabar naap tha, isse web par doosra card neeche chala jata tha)
+  const gridW = Math.floor((W - PAD * 2 - 16) / 2);
 
   const byNew = useMemo(() => sortNew(L), [L]);
   const byPop = useMemo(() => sortPop(L, p.pop), [L, p.pop]);
@@ -319,5 +321,6 @@ const styles = StyleSheet.create({
   empty: { fontSize: 15, paddingHorizontal: PAD, paddingVertical: 6 },
   empty0: { fontSize: 15, paddingVertical: 6 },
   gtiles: { flexDirection: 'row', gap: 10 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 18, columnGap: 14 },
+  // Do kolum: card ke beech ki jagah space-between se aati hai, upar-neeche ka gap rowGap se
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 18 },
 });
