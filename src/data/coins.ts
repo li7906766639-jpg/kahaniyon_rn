@@ -1,187 +1,161 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import type { Story } from '../types';
+import type { AppInfo } from './appInfo';
 
-/// Ek message. r: 'u' = user, 'a' = AI.
-export type Msg = { id: string; r: 'a' | 'u'; t: string; ts: number; h?: boolean };
-export type Chat = { messages: Msg[]; updated: number };
-export type ChatMap = Record<string, Chat>;
+/* Coins ki kharidari: packs, UPI link, UTR, purchase history ke helper (index.html jaisa). */
 
-export const MSG_MAX = 400;
+export type Pack = { id: string; coins: number; price: number };
 
-/// "Kahani aage badhao" par AI ko jo chhupa message jata hai (index.html ka NEXT_MSG).
-export const NEXT_MSG =
-  '[Kahani ko aage badhao. Apni taraf se koi naya mod, khulasa ya khatra laao.]';
-export const COIN_COST = 10;
+export const COIN_PACKS: Pack[] = [
+  { id: 'p29', coins: 800, price: 29 },
+  { id: 'p79', coins: 1452, price: 79 },
+  { id: 'p119', coins: 2192, price: 119 },
+  { id: 'p199', coins: 3630, price: 199 },
+  { id: 'p249', coins: 4750, price: 249 },
+];
+export const DEFAULT_PACK = 'p79';
 
-const KEY = 'kc.chats.v1';
-
-/// Phone (ya browser) me save ki hui chats padho.
-export async function loadChats(): Promise<ChatMap> {
-  try {
-    const raw = await AsyncStorage.getItem(KEY);
-    if (!raw) return {};
-    const j = JSON.parse(raw);
-    return j && typeof j === 'object' ? (j as ChatMap) : {};
-  } catch (e) {
-    return {};
-  }
+/// Indian tareeke se ginti likho: 1452 -> "1,452", 996664 -> "9,96,664"
+export function fmtC(n: number | string): string {
+  const v = Math.round(Number(n) || 0);
+  const neg = v < 0;
+  const s = String(Math.abs(v));
+  if (s.length <= 3) return (neg ? '-' : '') + s;
+  const last3 = s.slice(-3);
+  const rest = s.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',');
+  return (neg ? '-' : '') + rest + ',' + last3;
 }
 
-export async function saveChats(c: ChatMap): Promise<void> {
-  try {
-    await AsyncStorage.setItem(KEY, JSON.stringify(c));
-  } catch (e) {
-    // save na ho paye to app chalti rahe
-  }
-}
+export type PayRec = {
+  utr: string;
+  coins: number;
+  price: number;
+  packId: string;
+  status: string;
+  createdAt: number;
+  from?: string;
+  story?: string;
+  storyId?: string;
+};
 
-export const rid = (): string =>
-  'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+export const PAY_STATUS: Record<string, [string, string]> = {
+  pending: ['Check ho raha hai', '#e9b02a'],
+  paid: ['Coins mil gaye', '#35c46a'],
+  rejected: ['Reject hua', '#e5534d'],
+};
 
-/// Chat ka aakhri asli message.
-export const lastMsgOf = (c: Chat): Msg | undefined =>
-  [...c.messages].reverse().find((m) => !!m.t && !m.h);
+export const cleanUtr = (s: string): string =>
+  String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+export const utrOk = (u: string): boolean => u.length >= 8 && u.length <= 30;
 
-/// Jin kahaniyon me chat shuru ho chuki hai (sabse nayi pehle) — Home ke "Chat jaari rakho" ke liye.
-export function continueList(stories: Story[], chats: ChatMap): Story[] {
-  return stories
-    .filter((s) => chats[s.id] && chats[s.id].messages.length > 0)
-    .sort((a, b) => (chats[b.id].updated || 0) - (chats[a.id].updated || 0));
-}
-
-/// Chats list ke liye: sabse purani pehle, sabse nayi aakhir me (index.html jaisa).
-export function chatRows(stories: Story[], chats: ChatMap, q: string): Story[] {
-  const t = q.trim().toLowerCase();
-  return continueList(stories, chats)
-    .filter((s) => {
-      if (!t) return true;
-      const last = lastMsgOf(chats[s.id]);
-      return (s.title + ' ' + (last ? last.t : '')).toLowerCase().includes(t);
-    })
-    .sort((a, b) => (chats[a.id].updated || 0) - (chats[b.id].updated || 0));
-}
-
-export function fmtChatDate(ts: number, now: Date = new Date()): string {
-  const d = new Date(ts);
-  if (d.toDateString() === now.toDateString()) return 'Today';
-  const y = new Date(now);
-  y.setDate(now.getDate() - 1);
-  if (d.toDateString() === y.toDateString()) return 'Yesterday';
-  return d.getMonth() + 1 + '/' + d.getDate() + '/' + d.getFullYear();
-}
-
-export function previewOf(c: Chat): string {
-  const last = lastMsgOf(c);
-  if (!last) return '';
+/// UPI app kholne ka link.
+export function upiLink(info: Pick<AppInfo, 'upiId' | 'upiName'>, p: Pack): string {
+  const upi = String(info.upiId || '').trim();
   return (
-    (last.r === 'u' ? 'Tum: ' : '') +
-    last.t.replace(/\*/g, '').replace(/\s+/g, ' ').trim().slice(0, 120)
+    'upi://pay?pa=' +
+    encodeURIComponent(upi) +
+    '&pn=' +
+    encodeURIComponent(info.upiName || 'Kahaniyon') +
+    '&am=' +
+    p.price +
+    '.00&cu=INR&tn=' +
+    encodeURIComponent('Coins ' + p.coins)
   );
 }
 
-/// Naya user message jodo (chat na ho to bana do). Purani chats ko chhedta nahi.
-export function addUserMessage(
-  chats: ChatMap,
-  storyId: string,
-  text: string,
-  now: number = Date.now(),
-): ChatMap {
-  const t = text.trim().slice(0, MSG_MAX);
-  if (!t) return chats;
-  const c = chats[storyId] || { messages: [], updated: 0 };
-  const msg: Msg = { id: rid(), r: 'u', t, ts: now };
-  return { ...chats, [storyId]: { messages: [...c.messages, msg], updated: now } };
-}
+const payKey = (uid: string) => 'kc.pay.' + (uid || 'guest');
 
-/// Chhupa hua user message (screen par nahi dikhta, par AI ko jata hai) — "Kahani aage badhao" ke liye.
-export function addHiddenMessage(
-  chats: ChatMap,
-  storyId: string,
-  text: string,
-  now: number = Date.now(),
-): ChatMap {
-  const c = chats[storyId] || { messages: [], updated: 0 };
-  const msg: Msg = { id: rid(), r: 'u', t: text, ts: now, h: true };
-  return { ...chats, [storyId]: { messages: [...c.messages, msg], updated: now } };
-}
-
-/// AI ka jawab jodo.
-export function addAiMessage(
-  chats: ChatMap,
-  storyId: string,
-  text: string,
-  now: number = Date.now(),
-): ChatMap {
-  const t = text.trim();
-  if (!t) return chats;
-  const c = chats[storyId] || { messages: [], updated: 0 };
-  const msg: Msg = { id: rid(), r: 'a', t, ts: now };
-  return { ...chats, [storyId]: { messages: [...c.messages, msg], updated: now } };
-}
-
-/// Kahani shuru se (Replay): chat khali, baaki chats waisi hi.
-export function resetChat(chats: ChatMap, storyId: string, now: number = Date.now()): ChatMap {
-  return { ...chats, [storyId]: { messages: [], updated: now } };
-}
-
-/// Chat hamesha ke liye hatao (Delete Chat).
-export function removeChat(chats: ChatMap, storyId: string): ChatMap {
-  const next: ChatMap = {};
-  Object.keys(chats).forEach((k) => {
-    if (k !== storyId) next[k] = chats[k];
-  });
-  return next;
-}
-
-/// Narration ke star: har paragraph me star jodi me honi chahiye. Adhoora star band kar do.
-export function fixStars(t: string): string {
-  const parts = String(t || '').split(/(\n\s*\n)/);
-  for (let i = 0; i < parts.length; i += 2) {
-    const p = parts[i];
-    if ((p.match(/\*/g) || []).length % 2 === 1) {
-      const q = p.replace(/\s+$/, '');
-      const tail = p.slice(q.length);
-      const lead = q.replace(/^\s+/, '');
-      if (lead.charAt(0) === '*') parts[i] = q + '*' + tail;
-      else if (q.charAt(q.length - 1) === '*') parts[i] = '*' + q + tail;
-      else parts[i] = q + '*' + tail;
-    }
+export async function loadPays(uid: string): Promise<PayRec[]> {
+  try {
+    const raw = await AsyncStorage.getItem(payKey(uid));
+    const j = raw ? JSON.parse(raw) : [];
+    return Array.isArray(j) ? j : [];
+  } catch (e) {
+    return [];
   }
-  return parts.join('');
 }
 
-export type Seg = { text: string; em: boolean };
+export async function savePays(uid: string, rows: PayRec[]): Promise<void> {
+  try {
+    await AsyncStorage.setItem(payKey(uid), JSON.stringify(rows.slice(0, 300)));
+  } catch (e) {
+    // ignore
+  }
+}
 
-/// index.html ke fmt() jaisa: *...* ke beech ka hissa narration (italic) banta hai.
-/// Adhoora star apne aap band ho jata hai.
-export function fmtSegments(raw: string): Seg[] {
-  const src = String(raw || '').trim().replace(/\*{2,}/g, '*');
-  const parts = src.split(/(\n\s*\n)/);
-  const out: Seg[] = [];
-  parts.forEach((p0, i) => {
-    let p = p0;
-    if (i % 2 === 1 || p.indexOf('*') < 0) {
-      if (p) out.push({ text: p, em: false });
-      return;
-    }
-    if ((p.match(/\*/g) || []).length % 2 === 1) {
-      if (p.endsWith('*')) {
-        p = p.startsWith('*') ? p.slice(0, -1).replace(/\s+$/, '') : '*' + p;
-      } else {
-        p += '*';
-      }
-    }
-    const re = /\*([^*]+)\*/g;
-    let last = 0;
-    let m: RegExpExecArray | null = re.exec(p);
-    while (m !== null) {
-      if (m.index > last) out.push({ text: p.slice(last, m.index), em: false });
-      out.push({ text: m[1], em: true });
-      last = m.index + m[0].length;
-      m = re.exec(p);
-    }
-    if (last < p.length) out.push({ text: p.slice(last), em: false });
+/// Phone me saved aur Firebase wali payments milao (UTR se), nayi pehle.
+export function mergePays(local: any[], remote: any[]): PayRec[] {
+  const map: Record<string, any> = {};
+  (local || []).forEach((r) => {
+    if (r && r.utr) map[r.utr] = r;
   });
+  (remote || []).forEach((r) => {
+    if (r && r.utr) map[r.utr] = r;
+  });
+  return Object.keys(map)
+    .map((k) => map[k] as PayRec)
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+}
+
+/// Kharidari kahan se hui: story ka naam ya 'Home screen'. Purani me khaali.
+export const phSrc = (r: Partial<PayRec>): string =>
+  r.from === 'story' && r.story ? String(r.story) : r.from === 'home' ? 'Home screen' : '';
+
+const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const MF = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+export function phWhen2(ts: number): string {
+  const n = Number(ts) || 0;
+  const d = new Date(n);
+  if (!(n > 0) || isNaN(d.getTime())) return '-';
+  const h = d.getHours();
+  const p2 = (x: number) => String(x).padStart(2, '0');
+  return (
+    WD[d.getDay()] + ', ' + p2(d.getDate()) + ' ' + MN[d.getMonth()] + ' ' + d.getFullYear() +
+    ' \u00B7 ' + (h % 12 || 12) + ':' + p2(d.getMinutes()) + ' ' + (h >= 12 ? 'PM' : 'AM')
+  );
+}
+
+export function phSummary(rows: PayRec[]): { coins: number; rs: number; count: number } {
+  const paid = rows.filter((r) => r.status === 'paid');
+  return {
+    coins: paid.reduce((a, r) => a + (Number(r.coins) || 0), 0),
+    rs: paid.reduce((a, r) => a + (Number(r.price) || 0), 0),
+    count: paid.length,
+  };
+}
+
+export type MonthGroup = { key: string; label: string; paidSum: number; rows: PayRec[] };
+
+/// Mahine ke hisaab se group (nayi pehle). Date na ho to "Date nahi mili".
+export function groupByMonth(rows: PayRec[]): MonthGroup[] {
+  const out: MonthGroup[] = [];
+  rows
+    .slice()
+    .sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0))
+    .forEach((r) => {
+      const n = Number(r.createdAt) || 0;
+      const d = new Date(n);
+      const ok = n > 0 && !isNaN(d.getTime());
+      const key = ok ? d.getFullYear() + '-' + d.getMonth() : 'x';
+      let g = out[out.length - 1];
+      if (!g || g.key !== key) {
+        g = { key, label: ok ? MF[d.getMonth()] + ' ' + d.getFullYear() : 'Date nahi mili', paidSum: 0, rows: [] };
+        out.push(g);
+      }
+      g.rows.push(r);
+      if (r.status === 'paid') g.paidSum += Number(r.price) || 0;
+    });
   return out;
+}
+
+/// Filter ke options: 'All' + jitni alag jagah se kharida.
+export function phSources(rows: PayRec[]): string[] {
+  const srcs: string[] = [];
+  rows.forEach((r) => {
+    const x = phSrc(r);
+    if (x && srcs.indexOf(x) < 0) srcs.push(x);
+  });
+  return srcs;
 }
