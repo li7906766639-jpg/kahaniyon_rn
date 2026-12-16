@@ -2,7 +2,7 @@ import type { Chat } from '../data/chats';
 import type { Story } from '../types';
 import { AI_CONFIG } from './aiConfig';
 import { GEMINI_SAFETY, geminiWhy } from './ported';
-import { sceneSystemText, sceneUserText } from './photoRules';
+import { PHOTO_REF_GUARD, sceneSystemText, sceneUserText } from './photoRules';
 import { apiError } from './reply';
 
 /* Scene ki photo (creator.html ke genPhoto jaisa):
@@ -300,11 +300,17 @@ async function scenePrompt(
     narr: cleanTxt(sp.narr || m.t, 1300, name),
     said: cleanTxt(sp.narr ? sp.said : '', 600, name),
   });
+  // Scene ka prompt AI se banwao (2 baar koshish). Na bane to saaf galti dikhao,
+  // kamzor prompt se photo mat banao (usse reference photo hi thodi badal kar wapas aati hai).
   let out = '';
-  try {
-    out = await oneShot(system, user, ctx);
-  } catch (e) {
-    out = '';
+  let why = '';
+  for (let k = 0; k < 2 && !out.trim(); k++) {
+    try {
+      out = await oneShot(system, user, ctx);
+    } catch (e: any) {
+      why = (e && e.message) || String(e);
+      out = '';
+    }
   }
   out = String(out || '')
     .replace(/^["'`\s]+|["'`\s]+$/g, '')
@@ -312,8 +318,9 @@ async function scenePrompt(
     .replace(/\s+/g, ' ')
     .slice(0, 1300);
   if (out.length < 20) {
-    out =
-      'Scene from a story: ' + cleanTxt(m.t, 350, name) + '. Main character: ' + cleanTxt(st.hero, 60, name) + '.';
+    throw new Error(
+      'Scene ka prompt nahi ban paya' + (why ? ' (' + why + ')' : ', AI ne kuch nahi likha') + '. Dobara koshish karo.',
+    );
   }
   return out;
 }
@@ -372,7 +379,9 @@ export async function generateScenePhoto(
 ): Promise<{ dataUrl: string; hadRef: boolean }> {
   const ref = await prepRef(story);
   const hasRef = !!(ref && (ref.data || ref.url));
-  const prompt = await scenePrompt(story, chat, mid, hasRef, cfg, ctx);
+  const base = await scenePrompt(story, chat, mid, hasRef, cfg, ctx);
+  // Reference photo ho to model ko saaf bolo: naya scene banao, photo copy mat karo
+  const prompt = hasRef ? base + PHOTO_REF_GUARD : base;
   const dataUrl = await imgGenerate(cfg, prompt, ref);
   return { dataUrl, hadRef: hasRef };
 }
