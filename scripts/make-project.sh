@@ -10,7 +10,7 @@ npx --yes create-expo-app@latest appgen --template blank-typescript --no-install
 
 cd appgen
 npm install
-npx expo install react-native-svg expo-linear-gradient react-native-safe-area-context @expo/vector-icons @react-native-async-storage/async-storage @react-native-google-signin/google-signin expo-image-picker expo-image expo-speech react-dom react-native-web @expo/metro-runtime
+npx expo install react-native-svg expo-linear-gradient react-native-safe-area-context @expo/vector-icons @react-native-async-storage/async-storage @react-native-google-signin/google-signin expo-image-picker expo-image expo-speech @react-native-community/netinfo react-dom react-native-web @expo/metro-runtime
 cd ..
 
 # Aapki files rakho
@@ -19,10 +19,13 @@ cp App.tsx appgen/App.tsx
 rm -rf appgen/src
 cp -r src appgen/src
 
-# Creator ka content.json (kahaniyan + characters): repo ke bahar wale page par rakhi ho to website ke saath jayegi
+# Creator ka content.json (kahaniyan + characters).
+# Badi photos alag files me kat kar website ke saath bhejte hain (scripts/split-content.js),
+# taaki content.json chhoti rahe aur app khulte hi turant characters dikhein.
 if [ -f content.json ]; then
   mkdir -p appgen/public
-  cp content.json appgen/public/content.json
+  node scripts/split-content.js content.json appgen/public src/config.ts \
+    || cp content.json appgen/public/content.json
   echo "content.json website me jod di gayi"
 fi
 
