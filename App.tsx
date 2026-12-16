@@ -37,6 +37,7 @@ import { mergeInfo } from './src/data/appInfo';
 import { dropImgs, newImgKey, saveImg } from './src/data/photoStore';
 import { prefetchImages } from './src/data/prefetch';
 import { savePays } from './src/data/coins';
+import { useOnline } from './src/data/online';
 import { shareText } from './src/data/share';
 import { speakText, stopSpeech } from './src/data/speak';
 import {
@@ -54,6 +55,8 @@ import { ChatScreen } from './src/screens/ChatScreen';
 import { ChatsScreen } from './src/screens/ChatsScreen';
 import { CoinsScreen } from './src/screens/CoinsScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
+import { OfflineScreen } from './src/screens/OfflineScreen';
+import { SkeletonScreen } from './src/screens/SkeletonScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
 import { PurchaseHistoryScreen } from './src/screens/PurchaseHistoryScreen';
 import { SearchScreen } from './src/screens/SearchScreen';
@@ -65,6 +68,8 @@ type Flags = Record<string, boolean>;
 
 function Main({ toast }: { toast: (msg: string) => void }) {
   const auth = useAuth();
+  // App bina internet ke nahi chalti: net na ho to Offline screen upar aa jati hai
+  const online = useOnline();
   const [content, setContent] = useState<Content>(EMPTY_CONTENT);
   const [refreshing, setRefreshing] = useState(false);
   const [chats, setChats] = useState<ChatMap>({});
@@ -182,6 +187,7 @@ function Main({ toast }: { toast: (msg: string) => void }) {
   // Android ka back button
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!online) return false; // Offline screen par back = app band
       if (ov.length) {
         setOv((x) => x.slice(0, -1));
         return true;
@@ -197,10 +203,13 @@ function Main({ toast }: { toast: (msg: string) => void }) {
       return false; // home par back = app band
     });
     return () => sub.remove();
-  }, [openId, ov, nav]);
+  }, [openId, ov, nav, online]);
 
   // Web preview me Chrome ka back button bhi app ke andar chale.
+  // Neeche ke tabs (Home / Search / Chats) ek jaise hain: kisi bhi tab se back dabao to seedha Home aaye,
+  // pehle dekhe hue tabs ek ek karke nahi.
   const firstNav = useRef(true);
+  const prevSt = useRef<{ nav: NavKey; ov: string; openId: string | null } | null>(null);
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const w: any = globalThis;
@@ -208,15 +217,26 @@ function Main({ toast }: { toast: (msg: string) => void }) {
     if (firstNav.current) {
       firstNav.current = false;
       w.history.replaceState(st, '');
+      prevSt.current = st;
       return;
     }
     const cur = w.history.state;
-    if (
-      cur &&
-      cur.nav === nav &&
-      cur.ov === ov.join('>') &&
-      cur.openId === openId
-    ) {
+    if (cur && cur.nav === nav && cur.ov === st.ov && cur.openId === openId) {
+      prevSt.current = st;
+      return;
+    }
+    const pv = prevSt.current;
+    prevSt.current = st;
+    // sirf tab badla hai (koi chat ya overlay nahi)
+    const tabOnly = !!pv && pv.ov === '' && st.ov === '' && !pv.openId && !openId && pv.nav !== st.nav;
+    if (tabOnly && st.nav === 'home') {
+      // Home tab dabaya: ek kadam peeche (Home wali entry par), nayi entry nahi
+      w.history.back();
+      return;
+    }
+    if (tabOnly && pv && pv.nav !== 'home') {
+      // ek tab se doosre tab: entry badal do, jodo nahi
+      w.history.replaceState(st, '');
       return;
     }
     w.history.pushState(st, '');
@@ -590,8 +610,8 @@ function Main({ toast }: { toast: (msg: string) => void }) {
   const top = ov.length ? ov[ov.length - 1] : '';
   const booting = !auth.ready || !profileReady;
   if (booting) {
-    // login aur profile padhne tak khali dark screen (welcome screen jhalak na de)
-    screen = <View style={{ flex: 1, backgroundColor: palette.dark.bg }} />;
+    // login aur profile padhte waqt chamakti hui khali (loading) screen
+    screen = <SkeletonScreen />;
     showNav = false;
   } else if (!profile.onboarded) {
     screen = (
@@ -733,6 +753,7 @@ function Main({ toast }: { toast: (msg: string) => void }) {
           }}
         />
       ) : null}
+      {!online ? <OfflineScreen /> : null}
     </View>
   );
 }
