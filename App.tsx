@@ -57,6 +57,7 @@ import { HomeScreen } from './src/screens/HomeScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
 import { PurchaseHistoryScreen } from './src/screens/PurchaseHistoryScreen';
 import { SearchScreen } from './src/screens/SearchScreen';
+import { WelcomeScreen } from './src/screens/WelcomeScreen';
 import { palette, ThemeContext } from './src/theme';
 import type { Story } from './src/types';
 
@@ -68,6 +69,7 @@ function Main({ toast }: { toast: (msg: string) => void }) {
   const [refreshing, setRefreshing] = useState(false);
   const [chats, setChats] = useState<ChatMap>({});
   const [profile, setProfile] = useState<Profile>(DEFAULT_PROFILE);
+  const [profileReady, setProfileReady] = useState(false);
   const [cloud, setCloud] = useState<Record<string, any>>({});
   const [nav, setNav] = useState<NavKey>('home');
   const [openId, setOpenId] = useState<string | null>(null);
@@ -130,7 +132,11 @@ function Main({ toast }: { toast: (msg: string) => void }) {
     loadContent().then((c) => {
       if (c) applyContent(c);
     });
-    loadProfile().then(setProfile);
+    loadProfile().then((p) => {
+      setProfile(p);
+      profileRef.current = p;
+      setProfileReady(true);
+    });
   }, [applyContent]);
 
   // Chats phone me save rehti hain
@@ -163,6 +169,15 @@ function Main({ toast }: { toast: (msg: string) => void }) {
       alive = false;
     };
   }, [uid]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Welcome screen aaye (logout ya Erase All ke baad) to baaki khuli screens band
+  useEffect(() => {
+    if (profileReady && !profile.onboarded) {
+      setOv([]);
+      setOpenId(null);
+      setNav('home');
+    }
+  }, [profileReady, profile.onboarded]);
 
   // Android ka back button
   useEffect(() => {
@@ -551,25 +566,47 @@ function Main({ toast }: { toast: (msg: string) => void }) {
     setUnread({});
     setErrors({});
     if (auth.user) savePays(auth.user.uid, []);
-    savePro(DEFAULT_PROFILE);
+    replacePro(DEFAULT_PROFILE);
     await auth.signOut();
     setOv([]);
     setOpenId(null);
     toast('Saara local data hata diya');
   };
 
-  const savePro = (p: Profile) => {
+  /// Poori profile badal do (Erase All Data ke liye)
+  const replacePro = (p: Profile) => {
     setProfile(p);
     profileRef.current = p;
     saveProfile(p);
   };
+
+  /// Profile me sirf diye hue hisse badlo (gender, janam tarikh, onboarded waghera bache rehte hain)
+  const savePro = (p: Profile) => replacePro({ ...profileRef.current, ...p });
 
   const coins = auth.coins == null ? 0 : auth.coins;
 
   let screen: React.ReactNode;
   let showNav = true;
   const top = ov.length ? ov[ov.length - 1] : '';
-  if (top === 'coins') {
+  const booting = !auth.ready || !profileReady;
+  if (booting) {
+    // login aur profile padhne tak khali dark screen (welcome screen jhalak na de)
+    screen = <View style={{ flex: 1, backgroundColor: palette.dark.bg }} />;
+    showNav = false;
+  } else if (!profile.onboarded) {
+    screen = (
+      <WelcomeScreen
+        info={info}
+        profile={profile}
+        onFinish={(p) => {
+          savePro(p);
+          toast('Swagat hai, ' + p.name + '!');
+        }}
+        toast={toast}
+      />
+    );
+    showNav = false;
+  } else if (top === 'coins') {
     screen = (
       <CoinsScreen
         coins={auth.coins}
