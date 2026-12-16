@@ -19,6 +19,13 @@ cp App.tsx appgen/App.tsx
 rm -rf appgen/src
 cp -r src appgen/src
 
+# Creator ka content.json (kahaniyan + characters): repo ke bahar wale page par rakhi ho to website ke saath jayegi
+if [ -f content.json ]; then
+  mkdir -p appgen/public
+  cp content.json appgen/public/content.json
+  echo "content.json website me jod di gayi"
+fi
+
 # Entry file: hamari App.tsx ko hi chalao
 cat > appgen/index.ts <<'TS'
 import { registerRootComponent } from 'expo';
