@@ -66,6 +66,8 @@ type Props = {
   onPhoto?: (mid: string) => void;
   /// Jis message ki photo abhi ban rahi hai
   imgBusyId?: string | null;
+  /// Creator ke rang aur akshar ka size (app settings se). Na ho to app ke apne rang.
+  look?: { ai?: string; aiText?: string; em?: string; user?: string; userText?: string; font?: number };
 };
 
 /// Kahani ki "About" wali card: photos ya poster, kahani ka text, kitne coin lagenge.
@@ -187,6 +189,7 @@ export function ChatScreen({
   speakingId,
   onPhoto,
   imgBusyId,
+  look,
 }: Props) {
   const c = useColors();
   const { width: W } = useWindowDimensions();
@@ -216,6 +219,15 @@ export function ChatScreen({
   const opening = (story.opening || '').replace(/\{user\}/g, userName);
   const has = text.trim().length > 0;
   const picW = Math.round((W - 32) * 0.72);
+  // Creator ke chuné hue rang (sahi #rrggbb ho tabhi), nahi to app ke apne rang
+  const hex = (v?: string): string => (/^#[0-9a-f]{6}$/i.test(String(v || '')) ? String(v) : '');
+  const aiBg = hex(look && look.ai) || c.ai;
+  const aiTx = hex(look && look.aiText) || c.aiText;
+  const emC = hex(look && look.em) || c.em;
+  const userBg = hex(look && look.user) || c.red;
+  const userTx = hex(look && look.userText) || '#fff';
+  const fsz = look && look.font && look.font >= 12 && look.font <= 26 ? Math.round(look.font) : 17;
+  const bubFont = { fontSize: fsz, lineHeight: Math.round(fsz * 1.53) };
   const canSend = has && !busy;
 
   // Kabhi bhi chat chhupi na reh jaye (zaroori nahi, bas safety)
@@ -346,11 +358,11 @@ export function ChatScreen({
         <AboutCard story={story} innerWidth={W - 32 - 28} />
         {opening.trim() ? (
           <View style={styles.row}>
-            <View style={[styles.bub, styles.bubA, { backgroundColor: c.ai }]}>
+            <View style={[styles.bub, styles.bubA, { backgroundColor: aiBg }]}>
               <RichText
                 text={opening}
-                style={[styles.bubT, { color: c.aiText }]}
-                emStyle={{ color: c.em }}
+                style={[styles.bubT, bubFont, { color: aiTx }]}
+                emStyle={{ color: emC }}
               />
             </View>
           </View>
@@ -358,10 +370,10 @@ export function ChatScreen({
         {messages.map((m) =>
           m.r === 'u' ? (
             <View key={m.id} style={[styles.row, styles.rowU]}>
-              <View style={[styles.bub, styles.bubU, { backgroundColor: c.red }]}>
+              <View style={[styles.bub, styles.bubU, { backgroundColor: userBg }]}>
                 <RichText
                   text={m.t}
-                  style={[styles.bubT, { color: '#fff' }]}
+                  style={[styles.bubT, bubFont, { color: userTx }]}
                   emStyle={{ opacity: 0.7 }}
                 />
               </View>
@@ -369,11 +381,11 @@ export function ChatScreen({
           ) : (
             <React.Fragment key={m.id}>
               <View style={styles.row}>
-                <View style={[styles.bub, styles.bubA, { backgroundColor: c.ai }]}>
+                <View style={[styles.bub, styles.bubA, { backgroundColor: aiBg }]}>
                   <RichText
                     text={m.t}
-                    style={[styles.bubT, { color: c.aiText }]}
-                    emStyle={{ color: c.em }}
+                    style={[styles.bubT, bubFont, { color: aiTx }]}
+                    emStyle={{ color: emC }}
                   />
                 </View>
               </View>
@@ -437,7 +449,7 @@ export function ChatScreen({
         )}
         {busy ? (
           <View style={styles.row}>
-            <View style={[styles.bub, styles.bubTyping, { backgroundColor: c.ai }]}>
+            <View style={[styles.bub, styles.bubTyping, { backgroundColor: aiBg }]}>
               <TypingDots color={c.muted} />
               {retrying ? (
                 <Text style={{ color: c.muted, fontSize: 13, marginTop: 4 }}>
@@ -516,7 +528,7 @@ export function ChatScreen({
                     <RichText
                       text={x}
                       style={{ color: c.text, fontSize: 15, fontWeight: '500' }}
-                      emStyle={{ color: c.em }}
+                      emStyle={{ color: emC }}
                     />
                   </Pressable>
                 ))}
