@@ -19,6 +19,19 @@ cp App.tsx appgen/App.tsx
 rm -rf appgen/src
 cp -r src appgen/src
 
+# App ka icon (K + taaj): repo ke bahar wale page par icon.png aur adaptive-icon.png rakhi ho to wahi icon banega
+if [ -f icon.png ]; then
+  mkdir -p appgen/assets
+  cp icon.png appgen/assets/icon.png
+  cp icon.png appgen/assets/splash-icon.png
+  if [ -f adaptive-icon.png ]; then
+    cp adaptive-icon.png appgen/assets/adaptive-icon.png
+  else
+    cp icon.png appgen/assets/adaptive-icon.png
+  fi
+  echo "app icon lagaya gaya"
+fi
+
 # Creator ka content.json (kahaniyan + characters).
 # Badi photos alag files me kat kar website ke saath bhejte hain (scripts/split-content.js),
 # taaki content.json chhoti rahe aur app khulte hi turant characters dikhein.
@@ -101,6 +114,34 @@ e.slug = 'kahaniyon';
 e.web = Object.assign({}, e.web, { bundler: 'metro', output: 'single' });
 e.experiments = Object.assign({}, e.experiments, { baseUrl: '/' + repo });
 e.android = Object.assign({}, e.android, { package: 'com.kahaniyon.app' });
+// App icon aur pehla (icon wala) splash parda: repo me icon.png ho tabhi
+if (fs.existsSync('icon.png')) {
+  e.icon = './assets/icon.png';
+  e.android.adaptiveIcon = Object.assign({}, e.android.adaptiveIcon || {}, {
+    foregroundImage: './assets/adaptive-icon.png',
+    backgroundColor: '#070914',
+  });
+  let hasSplashPlugin = false;
+  e.plugins = (e.plugins || []).map((pl) => {
+    const nm = Array.isArray(pl) ? pl[0] : pl;
+    if (nm === 'expo-splash-screen') {
+      hasSplashPlugin = true;
+      return ['expo-splash-screen', Object.assign({}, Array.isArray(pl) ? pl[1] : {}, {
+        image: './assets/splash-icon.png',
+        imageWidth: 200,
+        backgroundColor: '#0d0d0d',
+      })];
+    }
+    return pl;
+  });
+  if (!hasSplashPlugin || e.splash) {
+    e.splash = Object.assign({}, e.splash, {
+      image: './assets/splash-icon.png',
+      resizeMode: 'contain',
+      backgroundColor: '#0d0d0d',
+    });
+  }
+}
 e.plugins = (e.plugins || []).concat([['@react-native-google-signin/google-signin', { iosUrlScheme: 'com.googleusercontent.apps.kahaniyon' }]]);
 fs.writeFileSync(p, JSON.stringify(j, null, 2));
 NODE
