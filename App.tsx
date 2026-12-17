@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Platform, View } from 'react-native';
+import { AppState, BackHandler, Platform, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
@@ -40,6 +40,7 @@ import { savePays } from './src/data/coins';
 import { useOnline } from './src/data/online';
 import { shareText } from './src/data/share';
 import { speakText, stopSpeech } from './src/data/speak';
+import { loadSplashPick, syncSplash } from './src/data/splash';
 import {
   Content,
   cacheContent,
@@ -60,6 +61,7 @@ import { SkeletonScreen } from './src/screens/SkeletonScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
 import { PurchaseHistoryScreen } from './src/screens/PurchaseHistoryScreen';
 import { SearchScreen } from './src/screens/SearchScreen';
+import { SplashPhotoScreen } from './src/screens/SplashPhotoScreen';
 import { WelcomeScreen } from './src/screens/WelcomeScreen';
 import { palette, ThemeContext } from './src/theme';
 import type { Story } from './src/types';
@@ -86,11 +88,27 @@ function Main({ toast }: { toast: (msg: string) => void }) {
   const [unread, setUnread] = useState<Record<string, number>>({});
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const speakTok = useRef(0);
+  // Splash photo: app kholte hi 2.5 second (phone me save photos me se koi ek). undefined = abhi padh rahe hain
+  const [splash, setSplash] = useState<{ photo: string; name: string } | null | undefined>(undefined);
   const [imgBusy, setImgBusy] = useState<string | null>(null);
   const imgBusyRef = useRef<string | null>(null);
 
   const info = useMemo(() => mergeInfo(cloud), [cloud]);
   const stories = useMemo(() => mergeStories(content), [content]);
+  // Creator ne app ka naam badla ho to header, welcome, splash sab jagah wahi dikhe
+  if (info.appName) CONFIG.appName = String(info.appName).toLowerCase();
+  // Creator ke chat ke rang aur akshar ka size (app settings se, bina APK banaye badalte hain)
+  const look = useMemo(
+    () => ({
+      ai: info.aiBubbleColor,
+      aiText: info.aiTextColor,
+      em: info.narrationColor,
+      user: info.userBubbleColor,
+      userText: info.userTextColor,
+      font: Number(info.chatFont) || undefined,
+    }),
+    [info],
+  );
   // Creator ne photo ki setting bheji ho tabhi camera button dikhta hai
   const photoCfg = useMemo(() => getPhotoCfg(info), [info]);
 
@@ -157,23 +175,49 @@ function Main({ toast }: { toast: (msg: string) => void }) {
     if (chatsLoaded.current) saveChats(chats);
   }, [chats]);
 
-  // Creator ke global niyam (app/settings) Firebase se
+  // Creator ke global niyam (app/settings) Firebase se: shuru me, har 1 minute me, aur app wapas khulne par
   const uid = auth.user ? auth.user.uid : '';
   useEffect(() => {
     let alive = true;
-    (async () => {
+    const load = async () => {
       try {
         const tok = await auth.getToken();
         const d = await getDoc('app/settings', tok);
-        if (alive && d) setCloud(d);
+        // sirf badlav ho tabhi state badlo (bekaar dobara-dobara screen na bane)
+        if (alive && d) setCloud((prev) => (JSON.stringify(prev) === JSON.stringify(d) ? prev : d));
       } catch (e) {
         // niyam na mile to bhi chat chale
       }
-    })();
+    };
+    load();
+    const timer = setInterval(load, 60000);
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') load();
+    });
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, [uid]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Splash: pehle phone me save photo padho, aur creator ki nayi photos ho to utaar lo
+  useEffect(() => {
+    let alive = true;
+    loadSplashPick()
+      .then((p) => {
+        if (alive) setSplash(p);
+      })
+      .catch(() => {
+        if (alive) setSplash(null);
+      });
     return () => {
       alive = false;
     };
-  }, [uid]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    syncSplash(info, auth.getToken);
+  }, [info.splashVer, info.splashCount, info.appName, (info.splashPhotos || []).length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Welcome screen aaye (logout ya Erase All ke baad) to baaki khuli screens band
   useEffect(() => {
@@ -696,6 +740,7 @@ function Main({ toast }: { toast: (msg: string) => void }) {
         onSpeak={speakMsg}
         speakingId={speakingId}
         onPhoto={photoCfg ? (mid) => makePhoto(opened.id, mid) : undefined}
+        look={look}
         imgBusyId={imgBusy}
       />
     );
@@ -751,6 +796,19 @@ function Main({ toast }: { toast: (msg: string) => void }) {
             setOv([]);
             setNav(k);
           }}
+        />
+      ) : null}
+      {splash === undefined ? (
+        <View
+          style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#0d0d0d', zIndex: 9000 }}
+        />
+      ) : null}
+      {splash ? (
+        <SplashPhotoScreen
+          photo={splash.photo}
+          name={String(splash.name || CONFIG.appName).toLowerCase()}
+          ms={2500}
+          onDone={() => setSplash(null)}
         />
       ) : null}
       {!online ? <OfflineScreen /> : null}
