@@ -742,6 +742,7 @@ function Main({ toast }: { toast: (msg: string) => void }) {
         onPhoto={photoCfg ? (mid) => makePhoto(opened.id, mid) : undefined}
         look={look}
         imgBusyId={imgBusy}
+        photoCost={photoCfg ? photoCfg.coins : undefined}
       />
     );
     showNav = false;
