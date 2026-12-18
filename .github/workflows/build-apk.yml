@@ -33,7 +33,9 @@ jobs:
 
       - name: APK banao
         working-directory: appgen/android
-        run: ./gradlew assembleRelease --no-daemon
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
 
       - name: APK ka naam
         run: cp appgen/android/app/build/outputs/apk/release/app-release.apk Kahaniyon.apk
