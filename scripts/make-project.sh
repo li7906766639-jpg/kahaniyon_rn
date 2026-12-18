@@ -30,6 +30,8 @@ if [ -f icon.png ]; then
     cp icon.png appgen/assets/adaptive-icon.png
   fi
   echo "app icon lagaya gaya"
+else
+  echo "ICON NAHI MILA: icon.png aur adaptive-icon.png repo ke pehle page par (App.tsx ke saath) rakho"
 fi
 
 # Creator ka content.json (kahaniyan + characters).
