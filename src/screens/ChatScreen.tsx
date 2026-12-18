@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
-  KeyboardAvoidingView,
+  Keyboard,
   Modal,
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ChatMenu } from '../components/ChatMenu';
 import { Coin } from '../components/Chrome';
@@ -66,6 +67,8 @@ type Props = {
   onPhoto?: (mid: string) => void;
   /// Jis message ki photo abhi ban rahi hai
   imgBusyId?: string | null;
+  /// Ek scene ki photo ke coins. Ye ho (aur 0 se zyada) to photo se pehle poochha jata hai.
+  photoCost?: number;
   /// Creator ke rang aur akshar ka size (app settings se). Na ho to app ke apne rang.
   look?: { ai?: string; aiText?: string; em?: string; user?: string; userText?: string; font?: number };
 };
@@ -189,6 +192,7 @@ export function ChatScreen({
   speakingId,
   onPhoto,
   imgBusyId,
+  photoCost,
   look,
 }: Props) {
   const c = useColors();
@@ -219,6 +223,35 @@ export function ChatScreen({
   const opening = (story.opening || '').replace(/\{user\}/g, userName);
   const has = text.trim().length > 0;
   const picW = Math.round((W - 32) * 0.72);
+
+  // ---- Keyboard: message box hamesha keyboard ke theek upar rahe (har phone par) ----
+  const ins = useSafeAreaInsets();
+  const [kbH, setKbH] = useState(0);
+  const kbRef = useRef(0);
+  const fullH = useRef(0); // keyboard band hone par is screen ki poori unchai
+  const [rootH, setRootH] = useState(0);
+  useEffect(() => {
+    const showEv = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEv = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const s = Keyboard.addListener(showEv, (e) => {
+      kbRef.current = e.endCoordinates.height;
+      setKbH(e.endCoordinates.height);
+    });
+    const h = Keyboard.addListener(hideEv, () => {
+      kbRef.current = 0;
+      setKbH(0);
+    });
+    return () => {
+      s.remove();
+      h.remove();
+    };
+  }, []);
+  // Kuch phone khud screen chhoti kar dete hain (tab hume kuch nahi karna), kuch nahi karte (tab hum jagah banate hain)
+  const shrunk = Math.max(0, fullH.current - rootH);
+  const kbPad = Platform.OS === 'web' ? 0 : Math.max(0, kbH - shrunk);
+
+  // ---- Photo banane se pehle poochho ----
+  const [askPhoto, setAskPhoto] = useState<string | null>(null);
   // Creator ke chuné hue rang (sahi #rrggbb ho tabhi), nahi to app ke apne rang
   const hex = (v?: string): string => (/^#[0-9a-f]{6}$/i.test(String(v || '')) ? String(v) : '');
   const aiBg = hex(look && look.ai) || c.ai;
@@ -308,9 +341,13 @@ export function ChatScreen({
   }, [busy]);
 
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: c.bg }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    <View
+      style={{ flex: 1, backgroundColor: c.bg, paddingBottom: kbPad }}
+      onLayout={(e) => {
+        const h = e.nativeEvent.layout.height;
+        setRootH(h);
+        if (kbRef.current === 0) fullH.current = h;
+      }}
     >
       {/* upar ki bar */}
       <View style={[styles.head, { backgroundColor: c.bar, borderBottomColor: c.line }]}>
@@ -431,7 +468,10 @@ export function ChatScreen({
                   {onPhoto ? (
                     <Pressable
                       accessibilityLabel={m.img ? 'Photo dobara banao' : 'Is scene ki photo banao'}
-                      onPress={() => onPhoto(m.id)}
+                      onPress={() => {
+                        if (photoCost && photoCost > 0) setAskPhoto(m.id);
+                        else onPhoto(m.id);
+                      }}
                       disabled={!!imgBusyId}
                       style={[styles.actBtn, imgBusyId ? { opacity: 0.4 } : null]}
                     >
@@ -496,7 +536,7 @@ export function ChatScreen({
       </View>
 
       {/* neeche ka message box */}
-      <View style={[styles.composer, { backgroundColor: c.bg }]}>
+      <View style={[styles.composer, { backgroundColor: c.bg, paddingBottom: kbPad > 0 ? 8 : 10 + ins.bottom }]}>
         {tray ? (
           <ScrollView
             horizontal
@@ -598,6 +638,37 @@ export function ChatScreen({
         </Pressable>
       </Modal>
 
+      <Modal visible={!!askPhoto} transparent animationType="fade" onRequestClose={() => setAskPhoto(null)}>
+        <View style={styles.askBg}>
+          <View style={[styles.askCard, { backgroundColor: c.surface, borderColor: c.line }]}>
+            <Text style={[styles.askT, { color: c.text }]}>Scene ki photo banao?</Text>
+            <Text style={[styles.askP, { color: c.muted }]}>
+              {'Is photo ke liye ' + (photoCost || 0) + ' coins lagenge. Photo ban jaye tabhi coins kat\u2019te hain.'}
+            </Text>
+            <View style={styles.askRow}>
+              <Pressable
+                accessibilityLabel="Cancel"
+                onPress={() => setAskPhoto(null)}
+                style={[styles.askBtn, { backgroundColor: c.surface2 }]}
+              >
+                <Text style={{ color: c.text, fontSize: 16, fontWeight: '700' }}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                accessibilityLabel="OK, photo banao"
+                onPress={() => {
+                  const id = askPhoto;
+                  setAskPhoto(null);
+                  if (id && onPhoto) onPhoto(id);
+                }}
+                style={[styles.askBtn, { backgroundColor: c.red }]}
+              >
+                <Text style={{ color: '#fff', fontSize: 16, fontWeight: '700' }}>OK</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       <ChatMenu
         open={menuOpen}
         onClose={() => setMenuOpen(false)}
@@ -606,7 +677,7 @@ export function ChatScreen({
         actions={menuActions}
         toast={toast}
       />
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -687,6 +758,12 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     elevation: 6,
   },
+  askBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', padding: 28 },
+  askCard: { width: '100%', maxWidth: 360, borderRadius: 22, borderWidth: 1, padding: 22 },
+  askT: { fontSize: 20, fontWeight: '700' },
+  askP: { fontSize: 15.5, lineHeight: 22, marginTop: 10 },
+  askRow: { flexDirection: 'row', gap: 12, marginTop: 20 },
+  askBtn: { flex: 1, height: 48, borderRadius: 99, alignItems: 'center', justifyContent: 'center' },
   composer: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 10 },
   retry: { alignSelf: 'flex-start', marginTop: 12, paddingVertical: 10, paddingHorizontal: 16, borderRadius: 99 },
   inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
