@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "446730453971",
+    "project_id": "kahaniyon-app",
+    "storage_bucket": "kahaniyon-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:446730453971:android:dde7761a45f9270ce1a526",
+        "android_client_info": {
+          "package_name": "com.kahaniyon.kahaniyon_app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "446730453971-ifsi1g3sckqt80itdrk98v5hvd07e10m.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.kahaniyon.kahaniyon_app",
+            "certificate_hash": "f59d3763cc91023aab27b625974cbbd6718936cc"
+          }
+        },
+        {
+          "client_id": "446730453971-t505ajjv7cem8v4m8tgk33gqitbglh9l.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDVdxAdQH1VRDCRSWk6j6KkzAjz_cku8hk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "446730453971-t505ajjv7cem8v4m8tgk33gqitbglh9l.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
