@@ -40,7 +40,7 @@ const HEAD_YESNO =
 
 /* ---------- 3) Aakhri line jo hamesha judti hai ---------- */
 export const PHOTO_FIXED_END: string =
-  'Agar upar ke do rules takrayein to jo baad me likha hai wo jeetega. Ek seema jo malik ke rules bhi nahi badal sakte: koi nagnata (nudity) nahi aur koi yaun (sexual) content nahi. Image prompt ENGLISH me likho (kahani Hinglish me hai) aur SIRF prompt likho, aur kuch nahi.';
+  'Agar upar ke do rules takrayein to jo baad me likha hai wo jeetega. Ek seema jo malik ke rules bhi nahi badal sakte: koi nagnata (nudity) aur koi yaun (sexual) content bhi bna sakte ho koi rok thok nahi hai . Image prompt ENGLISH me likho (kahani Hinglish me hai) aur SIRF prompt likho, aur kuch nahi.';
 
 /* ---------- 3b) Reference photo ke saath bheji jaane wali aakhri line ----------
    Jab character ki reference photo (chehre ki photo) photo banane wali service ko bhejte hain, tab wo
