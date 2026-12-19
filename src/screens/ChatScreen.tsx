@@ -130,11 +130,13 @@ function AboutCard({ story, innerWidth }: { story: Story; innerWidth: number }) 
 function SceneImg({
   imgKey,
   width,
+  prompt,
   onZoom,
 }: {
   imgKey: string;
   width: number;
-  onZoom: (uri: string) => void;
+  prompt?: string;
+  onZoom: (uri: string, prompt?: string) => void;
 }) {
   const c = useColors();
   const [uri, setUri] = useState('');
@@ -162,7 +164,7 @@ function SceneImg({
     );
   }
   return (
-    <Pressable accessibilityLabel="Photo bada karo" onPress={() => onZoom(uri)}>
+    <Pressable accessibilityLabel="Photo bada karo" onPress={() => onZoom(uri, prompt)}>
       <Image
         source={{ uri }}
         resizeMode="cover"
@@ -202,7 +204,7 @@ export function ChatScreen({
   const [tray, setTray] = useState<{ loading: boolean; items: string[] } | null>(null);
   const trayId = useRef(0);
   const scroller = useRef<ScrollView>(null);
-  const [zoom, setZoom] = useState<string | null>(null);
+  const [zoom, setZoom] = useState<{ uri: string; prompt: string } | null>(null);
   // Chat neeche se dikhe: pehli baar bina animation ke neeche, aur "neeche jao" button
   const stick = useRef(true); // neeche ke paas hain to naye message par neeche jao
   const [placed, setPlaced] = useState(false); // pehli baar neeche pahunch gaye
@@ -434,7 +436,12 @@ export function ChatScreen({
                   </Text>
                 </View>
               ) : m.img ? (
-                <SceneImg imgKey={m.img} width={picW} onZoom={setZoom} />
+                <SceneImg
+                  imgKey={m.img}
+                  width={picW}
+                  prompt={m.imgPrompt}
+                  onZoom={(u, pr) => setZoom({ uri: u, prompt: pr || '' })}
+                />
               ) : null}
               {m.id === lastAiId && !busy ? (
                 <View style={styles.acts}>
@@ -633,7 +640,16 @@ export function ChatScreen({
       <Modal visible={!!zoom} transparent animationType="fade" onRequestClose={() => setZoom(null)}>
         <Pressable style={styles.zoomBg} onPress={() => setZoom(null)}>
           {zoom ? (
-            <Image source={{ uri: zoom }} resizeMode="contain" style={{ width: '100%', height: '100%' }} />
+            <>
+              <Image source={{ uri: zoom.uri }} resizeMode="contain" style={{ width: '100%', flex: 1 }} />
+              {zoom.prompt ? (
+                <View style={styles.zoomPrompt}>
+                  <Text selectable style={styles.zoomPromptT}>
+                    {'Prompt: ' + zoom.prompt}
+                  </Text>
+                </View>
+              ) : null}
+            </>
           ) : null}
         </Pressable>
       </Modal>
@@ -741,6 +757,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  zoomPrompt: { width: '100%', maxHeight: '36%', padding: 14, backgroundColor: 'rgba(0,0,0,0.78)' },
+  zoomPromptT: { color: '#d8d8d8', fontSize: 12.5, lineHeight: 18 },
   zoomBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.94)', alignItems: 'center', justifyContent: 'center' },
   downBtn: {
     position: 'absolute',
