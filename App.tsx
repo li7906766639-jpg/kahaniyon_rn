@@ -513,7 +513,7 @@ function Main({ toast }: { toast: (msg: string) => void }) {
         dropImgs([key]);
       } else {
         const old = now.img;
-        const next = setMsgImg(chatsRef.current, id, mid, key);
+        const next = setMsgImg(chatsRef.current, id, mid, key, r.prompt);
         chatsRef.current = next;
         setChats(next);
         if (old) dropImgs([old]);
