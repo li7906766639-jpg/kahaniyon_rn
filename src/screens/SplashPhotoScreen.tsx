@@ -5,6 +5,9 @@ import { LinearGradient } from 'expo-linear-gradient';
 
 import { DISPLAY_FONT } from '../theme';
 
+// Poori screen bharne wala style (naye React Native me absoluteFill nahi milta, isliye seedha likha hai)
+const FILL = { position: 'absolute' as const, left: 0, right: 0, top: 0, bottom: 0 };
+
 /* Splash photo (index.html ke runSplash jaisi): poori screen photo, upar app ka naam,
    thodi der (ms) tak dikhti hai, phir halke se gayab ho jati hai. */
 export function SplashPhotoScreen({
@@ -37,12 +40,12 @@ export function SplashPhotoScreen({
         source={{ uri: photo }}
         contentFit="cover"
         transition={450}
-        style={StyleSheet.absoluteFill}
+        style={FILL}
       />
       <LinearGradient
         colors={['rgba(70,34,38,0.82)', 'rgba(70,34,38,0.42)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.32)']}
         locations={[0, 0.36, 0.62, 1]}
-        style={StyleSheet.absoluteFill}
+        style={FILL}
       />
       <Text style={styles.logo}>{name}</Text>
     </Animated.View>
@@ -51,7 +54,7 @@ export function SplashPhotoScreen({
 
 const styles = StyleSheet.create({
   root: {
-    ...StyleSheet.absoluteFillObject,
+    ...FILL,
     backgroundColor: '#0d0d0d',
     zIndex: 9000,
     elevation: 9000,
