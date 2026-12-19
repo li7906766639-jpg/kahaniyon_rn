@@ -56,6 +56,8 @@ const BACKOFF = [600, 1200, 2000, 3500, 5000, 7000, 9000];
 
 /// Adhoora jawab poora karwane ki koshish (index.html me bhi 4)
 const MAX_CONT = 4;
+/// Bacha hua hissa likhwane ke baad bhi jawab adhoora ho to poora naya jawab itni baar dobara mangwao
+const MAX_RECUT = 2;
 /// Ek continue request ka waqt
 const CONT_MS = 60000;
 /// true = sirf narration aaye to dialogue bhi likhwao. false = band.
@@ -349,6 +351,8 @@ export async function generateReply(
   const wholeMs = opts.wholeMs || NET_WHOLE_MS;
   const headMs = opts.headMs || NET_HEAD_MS;
   let lastErr: any = null;
+  let anyCharged = false;
+  let cutTries = 0;
   for (let attempt = 0; attempt < maxTry; attempt++) {
     try {
       const first = await requestOnce(story, chat, ctx, wholeMs, headMs);
@@ -360,11 +364,10 @@ export async function generateReply(
       }
       let out = p.out;
       let cut = cutOf(out, p.finish);
-      let charged = first.charged;
+      if (first.charged) anyCharged = true;
 
       // 1) Jawab adhoora ho to AI se bacha hua hissa likhwao (4 baar tak)
       for (let i = 0; i < MAX_CONT && out.trim() && cut; i++) {
-        if (opts.onRetry) opts.onRetry(attempt + 1);
         const tl = out.replace(/\s+$/, '').slice(-90);
         let r: ContRes | null = null;
         try {
@@ -373,7 +376,7 @@ export async function generateReply(
           r = null;
         }
         if (!r) break;
-        if (r.charged) charged = true;
+        if (r.charged) anyCharged = true;
         if (/^\s*<END>/i.test(r.more)) {
           cut = '';
           break;
@@ -385,13 +388,20 @@ export async function generateReply(
         cut = r.finish ? (r.finish === 'STOP' ? '' : r.finish) : looksCut(r.more) ? 'CONNECTION' : '';
       }
 
+      // Phir bhi adhoora hai: adhoora dikhane se behtar hai ki poora naya jawab dobara mangwao
+      if (cut && cutTries < MAX_RECUT) {
+        cutTries++;
+        const e: any = new AiError('Jawab adhoora aaya');
+        e.isNet = true;
+        throw e;
+      }
+
       // 2) Jawab saaf karo
       let text = cleanReply(out, cut, story, chat, ctx.name);
 
       // 3) Sirf narration aaye (bole hue shabd na hon) to dialogue bhi likhwao
       if (FIX_NARR_ONLY && story.narr !== false) {
         for (let k = 0; k < MAX_NARR_FIX && onlyNarration(text); k++) {
-          if (opts.onRetry) opts.onRetry(attempt + 1);
           let r: ContRes | null = null;
           try {
             r = await continueOnce(story, chat, ctx, text, DIALOGUE_NOTE, CONT_MS);
@@ -399,7 +409,7 @@ export async function generateReply(
             r = null;
           }
           if (!r) break;
-          if (r.charged) charged = true;
+          if (r.charged) anyCharged = true;
           const m = r.more.replace(/^\s*<END>\s*/i, '').trim();
           if (!m) break;
           const nc = r.finish ? (r.finish === 'STOP' ? '' : r.finish) : looksCut(m) ? 'CONNECTION' : '';
@@ -411,7 +421,7 @@ export async function generateReply(
           }
         }
       }
-      return { text, charged, cut };
+      return { text, charged: anyCharged, cut };
     } catch (e: any) {
       lastErr = e;
       const again = isTransient(e) && attempt < maxTry - 1 && !(e.timeout && attempt >= 1);
