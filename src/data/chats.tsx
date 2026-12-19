@@ -4,7 +4,16 @@ import type { Story } from '../types';
 
 /// Ek message. r: 'u' = user, 'a' = AI.
 /// img = us message ki scene-photo ka naam (photo phone me alag save hoti hai).
-export type Msg = { id: string; r: 'a' | 'u'; t: string; ts: number; h?: boolean; img?: string };
+export type Msg = {
+  id: string;
+  r: 'a' | 'u';
+  t: string;
+  ts: number;
+  h?: boolean;
+  img?: string;
+  /// Us photo ke liye photo-service ko jo English prompt gaya tha (galti dhundhne ke kaam aata hai)
+  imgPrompt?: string;
+};
 export type Chat = { messages: Msg[]; updated: number };
 export type ChatMap = Record<string, Chat>;
 
@@ -164,12 +173,18 @@ export function cutAfter(
 }
 
 /// Message ke saath scene ki photo ka naam jodo.
-export function setMsgImg(chats: ChatMap, storyId: string, mid: string, img: string): ChatMap {
+export function setMsgImg(
+  chats: ChatMap,
+  storyId: string,
+  mid: string,
+  img: string,
+  prompt: string = '',
+): ChatMap {
   const c = chats[storyId];
   if (!c) return chats;
   return {
     ...chats,
-    [storyId]: { ...c, messages: c.messages.map((m) => (m.id === mid ? { ...m, img } : m)) },
+    [storyId]: { ...c, messages: c.messages.map((m) => (m.id === mid ? { ...m, img, imgPrompt: prompt } : m)) },
   };
 }
 
