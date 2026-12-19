@@ -317,6 +317,10 @@ async function scenePrompt(
     .replace(/^prompt\s*:\s*/i, '')
     .replace(/\s+/g, ' ')
     .slice(0, 1300);
+  // AI ne mana kar diya ho (jaise "I cannot...") to wo photo-service ko mat bhejo, wo bekaar photo banati hai
+  if (/^(i\s+(cannot|can't|can not|am\s+(unable|not able)|won't|will not)|i'm\s+(sorry|unable)|sorry\b|i\s+apologi[sz]e|as\s+an\s+ai|unable\s+to\b)/i.test(out)) {
+    throw new Error('AI ne is scene ka photo-prompt banane se mana kar diya (shayad scene bahut khula hai). Doosra scene try karo.');
+  }
   if (out.length < 20) {
     throw new Error(
       'Scene ka prompt nahi ban paya' + (why ? ' (' + why + ')' : ', AI ne kuch nahi likha') + '. Dobara koshish karo.',
@@ -376,12 +380,12 @@ export async function generateScenePhoto(
   mid: string,
   ctx: PhotoCtx,
   cfg: PhotoCfg,
-): Promise<{ dataUrl: string; hadRef: boolean }> {
+): Promise<{ dataUrl: string; hadRef: boolean; prompt: string }> {
   const ref = await prepRef(story);
   const hasRef = !!(ref && (ref.data || ref.url));
   const base = await scenePrompt(story, chat, mid, hasRef, cfg, ctx);
   // Reference photo ho to model ko saaf bolo: naya scene banao, photo copy mat karo
   const prompt = hasRef ? base + PHOTO_REF_GUARD : base;
   const dataUrl = await imgGenerate(cfg, prompt, ref);
-  return { dataUrl, hadRef: hasRef };
+  return { dataUrl, hadRef: hasRef, prompt };
 }
