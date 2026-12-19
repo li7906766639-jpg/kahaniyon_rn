@@ -9,6 +9,7 @@ import { getDoc } from '../fb/rest';
    Creator photos badle to splashVer badal jata hai aur app naye wali apne aap utaar leti hai. */
 
 const META = 'kc.splash.meta';
+const ERR = 'kc.splash.err';
 const P = 'kc.splash.p';
 // Itni badi photo phone me save nahi ho sakti (Android ki limit), isliye chhod dete hain
 const MAX_ONE = 1800000;
@@ -110,18 +111,39 @@ export async function syncSplash(
     // Nayi photos Firebase ke 'splash' collection se lao
     const tok = await getToken();
     const photos: string[] = [];
+    let firstErr = '';
     for (let i = 0; i < count; i++) {
       try {
         const d: any = await getDoc('splash/p' + i, tok);
         if (d && typeof d.url === 'string' && d.url) photos.push(d.url);
-      } catch (e) {
+        else if (!firstErr) firstErr = 'photo ka link khali';
+      } catch (e: any) {
         // ye photo nahi aayi
+        if (!firstErr) firstErr = String((e && (e.code || e.message)) || 'photo nahi aayi').slice(0, 60);
       }
     }
     // Kuch bhi na aaye (net ya permission ki dikkat) to purani photos rehne do
-    if (!photos.length) return;
+    if (!photos.length) {
+      AsyncStorage.setItem(ERR, firstErr || 'photos nahi mili').catch(() => {});
+      return;
+    }
+    AsyncStorage.removeItem(ERR).catch(() => {});
     await saveAll(photos, ver, name, oldN);
-  } catch (e) {
+  } catch (e: any) {
     // splash na aaye to bhi app chale
+    AsyncStorage.setItem(ERR, String((e && (e.code || e.message)) || 'galti').slice(0, 60)).catch(() => {});
   }
+}
+
+/// Profile screen ke neeche dikhane ke liye: creator ne kitni photos bheji, phone me kitni save hain, aur galti agar ho.
+export async function splashStatus(cloudCount: number): Promise<string> {
+  const m = await readMeta();
+  const n = m ? m.n : 0;
+  let err = '';
+  try {
+    err = (await AsyncStorage.getItem(ERR)) || '';
+  } catch (e) {
+    // kuch nahi
+  }
+  return 'cloud me ' + cloudCount + ', phone me ' + n + (n === 0 && err ? ' (' + err + ')' : '');
 }
