@@ -8,8 +8,10 @@ import NetInfo from '@react-native-community/netinfo';
 
 const WAIT_MS = 1200;
 
-export function useOnline(): boolean {
+export function useNet(): { online: boolean; known: boolean } {
   const [online, setOnline] = useState(true);
+  // pehli jaanch ho chuki hai (ya 1.5 second ho gaye)
+  const [known, setKnown] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -24,6 +26,7 @@ export function useOnline(): boolean {
 
     const apply = (connected: boolean | null | undefined, instant: boolean) => {
       if (!alive) return;
+      if (instant) setKnown(true);
       if (connected !== false) {
         clear();
         setOnline(true);
@@ -42,6 +45,11 @@ export function useOnline(): boolean {
       }
     };
 
+    // Agar jaanch atak jaye to 1.5 second baad maan lo ki net hai
+    const knownTimer = setTimeout(() => {
+      if (alive) setKnown(true);
+    }, 1500);
+
     NetInfo.fetch()
       .then((s) => apply(s.isConnected, true))
       .catch(() => {});
@@ -50,9 +58,15 @@ export function useOnline(): boolean {
     return () => {
       alive = false;
       clear();
+      clearTimeout(knownTimer);
       unsub();
     };
   }, []);
 
-  return online;
+  return { online, known };
+}
+
+/// Purana naam (sirf online hai ya nahi)
+export function useOnline(): boolean {
+  return useNet().online;
 }
