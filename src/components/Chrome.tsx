@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -36,6 +36,7 @@ export function Coin({ size }: { size: number }) {
 }
 
 /// Upar ki bar: logo, search, coins, profile.
+/// Har phone par fit: naam lamba ya coins zyada hon to naam chhota ho jata hai, dibbe kabhi bahar nahi jate.
 export function Header({
   appName,
   coins,
@@ -52,18 +53,56 @@ export function Header({
   onProfile: () => void;
 }) {
   const c = useColors();
+  const { width: W } = useWindowDimensions();
+
+  // Chhote phone par dibbe thode chhote
+  const compact = W < 400;
+  const ic = compact ? 32 : 36; // search ka gol
+  const av = compact ? 36 : 40; // profile ka gol
+  const coinSz = compact ? 24 : 28;
+  const chipH = compact ? 34 : 38;
+  const valFs = compact ? 15 : 16;
+  const gap = compact ? 8 : 10;
+  const padX = compact ? 16 : 20;
+
+  // Daayein taraf ke dibbon ki lagbhag chaudai, aur bacha hua jagah logo ke liye
+  const coinTxt = String(coins);
+  const chipW = 4 + coinSz + 6 + coinTxt.length * (valFs * 0.58) + 10 + 2;
+  const rightW = (showSearch ? ic + gap : 0) + chipW + gap + av;
+  const avail = W - padX * 2 - rightW - 10;
+  const chars = Math.max(1, appName.length + (showSearch ? 1 : 0));
+  const fs = Math.max(18, Math.min(34, Math.floor(avail / (chars * 0.56))));
+
   return (
-    <View style={styles.top}>
-      <Text style={[styles.logo, { color: c.text }]}>
+    <View style={[styles.top, { paddingHorizontal: padX }]}>
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.7}
+        style={[
+          styles.logo,
+          {
+            color: c.text,
+            fontSize: fs,
+            lineHeight: fs + 10,
+            flex: 1,
+            minWidth: 0,
+            marginRight: 10,
+          },
+        ]}
+      >
         {appName}
         {showSearch ? <Text style={{ color: PINK }}>.</Text> : null}
       </Text>
-      <View style={styles.right}>
+      <View style={[styles.right, { gap }]}>
         {showSearch ? (
           <Pressable
             accessibilityLabel="Search"
             onPress={onSearch}
-            style={[styles.iconCirc, { backgroundColor: c.surface }]}
+            style={[
+              styles.iconCirc,
+              { width: ic, height: ic, borderRadius: ic / 2, backgroundColor: c.surface },
+            ]}
           >
             <Ionicons name="search" size={20} color="#cfc4dc" />
           </Pressable>
@@ -71,15 +110,28 @@ export function Header({
         <Pressable
           accessibilityLabel="Coins"
           onPress={onCoins}
-          style={[styles.coinChip, { backgroundColor: c.surface, borderColor: c.line }]}
+          style={[
+            styles.coinChip,
+            {
+              height: chipH,
+              paddingLeft: 4,
+              paddingRight: compact ? 10 : 13,
+              gap: compact ? 6 : 7,
+              backgroundColor: c.surface,
+              borderColor: c.line,
+            },
+          ]}
         >
-          <Coin size={28} />
-          <Text style={[styles.coinVal, { color: c.text }]}>{String(coins)}</Text>
+          <Coin size={coinSz} />
+          <Text style={[styles.coinVal, { color: c.text, fontSize: valFs }]}>{coinTxt}</Text>
         </Pressable>
         <Pressable
           accessibilityLabel="Profile"
           onPress={onProfile}
-          style={[styles.avatarBtn, { borderColor: c.gold }]}
+          style={[
+            styles.avatarBtn,
+            { width: av, height: av, borderRadius: av / 2, borderColor: c.gold },
+          ]}
         >
           <Ionicons name="person" size={20} color={c.gold} />
         </Pressable>
@@ -186,34 +238,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
     paddingTop: 8,
     paddingBottom: 8,
   },
-  logo: { fontFamily: DISPLAY_FONT, fontSize: 34, letterSpacing: 0.5 },
-  right: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  logo: { fontFamily: DISPLAY_FONT, letterSpacing: 0.5 },
+  right: { flexDirection: 'row', alignItems: 'center', flexShrink: 0 },
   iconCirc: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
   },
   coinChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
-    height: 38,
-    paddingLeft: 5,
-    paddingRight: 13,
     borderRadius: 99,
     borderWidth: 1,
   },
-  coinVal: { fontSize: 16, fontWeight: '700' },
+  coinVal: { fontWeight: '700' },
   avatarBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
