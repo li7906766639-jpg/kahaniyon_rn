@@ -116,6 +116,32 @@ e.slug = 'kahaniyon';
 e.web = Object.assign({}, e.web, { bundler: 'metro', output: 'single' });
 e.experiments = Object.assign({}, e.experiments, { baseUrl: '/' + repo });
 e.android = Object.assign({}, e.android, { package: 'com.kahaniyon.app' });
+// Google login ke liye google-services.json (repo me android/app/ ya pehle page par ho to).
+// Sirf tab lagti hai jab uske andar package naam com.kahaniyon.app ho, warna build ruk jata.
+try {
+  const gsPath = ['android/app/google-services.json', 'google-services.json'].find((f) => fs.existsSync(f));
+  if (gsPath) {
+    const g = JSON.parse(fs.readFileSync(gsPath, 'utf8'));
+    const pk = (g.client || []).map(
+      (cl) => cl.client_info && cl.client_info.android_client_info && cl.client_info.android_client_info.package_name,
+    );
+    const names = pk.filter(Boolean);
+    if (names.length) {
+      // Firebase me jis package naam se app banayi hai wahi app ka package ban jata hai (warna Google login nahi chalta)
+      const want = names.indexOf('com.kahaniyon.app') >= 0 ? 'com.kahaniyon.app' : names[0];
+      e.android.package = want;
+      fs.copyFileSync(gsPath, 'appgen/google-services.json');
+      e.android.googleServicesFile = './google-services.json';
+      console.log('google-services.json lagayi gayi (' + gsPath + '), app ka package: ' + want);
+    } else {
+      console.log('GOOGLE-SERVICES NAHI LAGAYI: file me koi android package naam nahi mila');
+    }
+  } else {
+    console.log('google-services.json nahi mili');
+  }
+} catch (err) {
+  console.log('google-services.json padhne me galti: ' + err.message);
+}
 // App icon aur pehla (icon wala) splash parda: repo me icon.png ho tabhi
 if (fs.existsSync('icon.png')) {
   e.icon = './assets/icon.png';
