@@ -217,7 +217,7 @@ function Main({ toast }: { toast: (msg: string) => void }) {
   }, []);
   useEffect(() => {
     syncSplash(info, auth.getToken);
-  }, [info.splashVer, info.splashCount, info.appName, (info.splashPhotos || []).length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [info.splashVer, info.splashCount, info.appName, (info.splashPhotos || []).length, uid]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Welcome screen aaye (logout ya Erase All ke baad) to baaki khuli screens band
   useEffect(() => {
