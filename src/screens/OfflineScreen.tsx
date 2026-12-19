@@ -4,6 +4,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { OFFLINE_ART, OFFLINE_ART_RATIO, OFFLINE_BG } from '../data/offlineArt';
 
+// Poori screen bharne wala style (naye React Native me absoluteFillObject nahi milta, isliye seedha likha hai)
+const FILL = { position: 'absolute' as const, left: 0, right: 0, top: 0, bottom: 0 };
+// Agar offlineArt.ts ki aakhri lines kat gayi hon to ye pakke maan kaam aayenge
+const RATIO = typeof OFFLINE_ART_RATIO === 'number' && OFFLINE_ART_RATIO > 0 ? OFFLINE_ART_RATIO : 489 / 541;
+const BG = typeof OFFLINE_BG === 'string' && OFFLINE_BG ? OFFLINE_BG : '#0d0d0d';
+
 /* Internet na hone par poori app ke upar ye screen aati hai.
    Neeche ki app band nahi hoti (chat, likha hua text sab waisa hi rehta hai),
    bas ye screen use dhak leti hai. Net wapas aate hi ye apne aap hat jati hai. */
@@ -11,10 +17,10 @@ export function OfflineScreen() {
   const { width: W } = useWindowDimensions();
   const ins = useSafeAreaInsets();
   const artW = Math.round(Math.min(W * 0.72, 340));
-  const artH = Math.round(artW * OFFLINE_ART_RATIO);
+  const artH = Math.round(artW * RATIO);
 
   return (
-    <View style={[styles.root, { backgroundColor: OFFLINE_BG }]}>
+    <View style={[styles.root, { backgroundColor: BG }]}>
       <View style={styles.mid}>
         <Image
           source={{ uri: OFFLINE_ART }}
@@ -40,7 +46,7 @@ export function OfflineScreen() {
 
 const styles = StyleSheet.create({
   root: {
-    ...StyleSheet.absoluteFillObject,
+    ...FILL,
     zIndex: 9999,
     elevation: 9999,
   },
