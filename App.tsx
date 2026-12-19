@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, BackHandler, Platform, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { generateHints } from './src/ai/hints';
 import { generateScenePhoto, getPhotoCfg } from './src/ai/photo';
@@ -37,7 +37,7 @@ import { mergeInfo } from './src/data/appInfo';
 import { dropImgs, newImgKey, saveImg } from './src/data/photoStore';
 import { prefetchImages } from './src/data/prefetch';
 import { savePays } from './src/data/coins';
-import { useOnline } from './src/data/online';
+import { useNet } from './src/data/online';
 import { shareText } from './src/data/share';
 import { speakText, stopSpeech } from './src/data/speak';
 import { loadSplashPick, syncSplash } from './src/data/splash';
@@ -68,10 +68,16 @@ import type { Story } from './src/types';
 
 type Flags = Record<string, boolean>;
 
+// Poori screen bharne wala style (naye React Native me absoluteFill nahi milta, isliye seedha likha hai)
+const FILL = { position: 'absolute' as const, left: 0, right: 0, top: 0, bottom: 0 };
+const LOADING_MS = 2000; // loading screen kam se kam itni der
+
 function Main({ toast }: { toast: (msg: string) => void }) {
   const auth = useAuth();
-  // App bina internet ke nahi chalti: net na ho to Offline screen upar aa jati hai
-  const online = useOnline();
+  // App bina internet ke nahi chalti: net na ho to Offline screen poori screen par aa jati hai
+  const net = useNet();
+  const online = net.online;
+  const ins = useSafeAreaInsets();
   const [content, setContent] = useState<Content>(EMPTY_CONTENT);
   const [refreshing, setRefreshing] = useState(false);
   const [chats, setChats] = useState<ChatMap>({});
@@ -90,6 +96,17 @@ function Main({ toast }: { toast: (msg: string) => void }) {
   const speakTok = useRef(0);
   // Splash photo: app kholte hi 2.5 second (phone me save photos me se koi ek). undefined = abhi padh rahe hain
   const [splash, setSplash] = useState<{ photo: string; name: string } | null | undefined>(undefined);
+
+  // ---- App kholne ka kram ----
+  // Net hai:   splash photo -> loading screen -> home
+  // Net nahi:  Offline screen -> (net aate hi) loading screen -> splash photo -> home
+  const [stage, setStage] = useState<'check' | 'wait' | 'splash' | 'loading' | 'done'>('check');
+  const startOnline = useRef(true);
+  const [loadWaited, setLoadWaited] = useState(false);
+  const nextStage = useCallback((from: 'splash' | 'loading') => {
+    if (startOnline.current) setStage(from === 'splash' ? 'loading' : 'done');
+    else setStage(from === 'loading' ? 'splash' : 'done');
+  }, []);
   const [imgBusy, setImgBusy] = useState<string | null>(null);
   const imgBusyRef = useRef<string | null>(null);
 
@@ -200,6 +217,32 @@ function Main({ toast }: { toast: (msg: string) => void }) {
       sub.remove();
     };
   }, [uid]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Kram: pehle net dekho, phir tay karo ki pehle kya dikhana hai
+  useEffect(() => {
+    if (stage === 'check' && net.known) {
+      startOnline.current = net.online;
+      setStage(net.online ? 'splash' : 'wait');
+    } else if (stage === 'wait' && net.online) {
+      setStage('loading');
+    }
+  }, [stage, net.known, net.online]);
+  // Splash photo na ho to wo kadam chhod do
+  useEffect(() => {
+    if (stage === 'splash' && splash === null) nextStage('splash');
+  }, [stage, splash, nextStage]);
+  // Loading screen kam se kam 2 second, aur login/profile padhne tak
+  useEffect(() => {
+    if (stage !== 'loading') {
+      setLoadWaited(false);
+      return;
+    }
+    const t = setTimeout(() => setLoadWaited(true), LOADING_MS);
+    return () => clearTimeout(t);
+  }, [stage]);
+  useEffect(() => {
+    if (stage === 'loading' && loadWaited && auth.ready && profileReady) nextStage('loading');
+  }, [stage, loadWaited, auth.ready, profileReady, nextStage]);
 
   // Splash: pehle phone me save photo padho, aur creator ki nayi photos ho to utaar lo
   useEffect(() => {
@@ -799,18 +842,21 @@ function Main({ toast }: { toast: (msg: string) => void }) {
           }}
         />
       ) : null}
-      {splash === undefined ? (
-        <View
-          style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#0d0d0d', zIndex: 9000 }}
-        />
+      {stage === 'check' || (stage === 'splash' && splash === undefined) ? (
+        <View style={[FILL, { backgroundColor: '#0d0d0d', zIndex: 9000, elevation: 9000 }]} />
       ) : null}
-      {splash ? (
+      {stage === 'splash' && splash ? (
         <SplashPhotoScreen
           photo={splash.photo}
           name={String(splash.name || CONFIG.appName).toLowerCase()}
           ms={2500}
-          onDone={() => setSplash(null)}
+          onDone={() => nextStage('splash')}
         />
+      ) : null}
+      {stage === 'loading' ? (
+        <View style={[FILL, { backgroundColor: '#0d0d0d', zIndex: 8500, elevation: 8500, paddingTop: ins.top }]}>
+          <SkeletonScreen />
+        </View>
       ) : null}
       {!online ? <OfflineScreen /> : null}
     </View>
