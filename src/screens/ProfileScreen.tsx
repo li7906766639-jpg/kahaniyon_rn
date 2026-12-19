@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Image,
   Linking,
@@ -20,6 +20,7 @@ import type { ChatMap } from '../data/chats';
 import { fmtC } from '../data/coins';
 import type { Profile } from '../data/profile';
 import { shareText } from '../data/share';
+import { splashStatus } from '../data/splash';
 import { useAuth } from '../fb/AuthContext';
 import { useColors } from '../theme';
 import type { Story } from '../types';
@@ -71,6 +72,11 @@ export function ProfileScreen(p: Props) {
   const auth = useAuth();
   const { width: W } = useWindowDimensions();
   const [sheet, setSheet] = useState<SheetKey>(null);
+  const [spl, setSpl] = useState('');
+  const splCount = Number(p.info.splashCount) || 0;
+  useEffect(() => {
+    splashStatus(splCount).then(setSpl);
+  }, [splCount]);
 
   if (!auth.user) {
     return (
@@ -201,6 +207,7 @@ export function ProfileScreen(p: Props) {
         <Text style={[styles.ver, { color: c.muted }]}>{'v' + p.info.version}</Text>
         <Text style={[styles.ver, { color: c.muted }]}>{'User ID: ' + user.uid.slice(0, 8)}</Text>
         <Text style={[styles.ver, { color: c.muted }]}>{name}</Text>
+        <Text style={[styles.ver, { color: c.muted }]}>{'Splash: ' + spl}</Text>
       </ScrollView>
 
       <ProfileSheets
