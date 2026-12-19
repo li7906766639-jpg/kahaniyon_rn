@@ -180,10 +180,14 @@ export function ProfileScreen(p: Props) {
 
         <View style={styles.two}>
           <Pressable onPress={p.onCoins} style={[styles.big, { backgroundColor: GOLD }]}>
-            <Text style={styles.bigT}>Coins add karo</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={styles.bigT}>
+              Coins add karo
+            </Text>
           </Pressable>
           <Pressable onPress={p.onHistory} style={[styles.big, styles.bigO]}>
-            <Text style={[styles.bigT, { color: GOLD }]}>Purchase History</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.bigT, { color: GOLD }]}>
+              Purchase History
+            </Text>
           </Pressable>
         </View>
 
@@ -204,7 +208,7 @@ export function ProfileScreen(p: Props) {
         </View>
 
         <Text style={[styles.made, { color: c.muted }]}>{'Made with \u2764\uFE0F in India'}</Text>
-        <Text style={[styles.ver, { color: c.muted }]}>{'v' + p.info.version}</Text>
+        <Text style={[styles.ver, { color: c.muted }]}>{'v' + String(p.info.version || '').replace(/^v+/i, '')}</Text>
         <Text style={[styles.ver, { color: c.muted }]}>{'User ID: ' + user.uid.slice(0, 8)}</Text>
         <Text style={[styles.ver, { color: c.muted }]}>{name}</Text>
         <Text style={[styles.ver, { color: c.muted }]}>{'Splash: ' + spl}</Text>
@@ -267,7 +271,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   bigO: { borderWidth: 3, borderColor: GOLD },
-  bigT: { color: '#1a1305', fontSize: 17, fontWeight: '800' },
+  bigT: { color: '#1a1305', fontSize: 16, fontWeight: '800', textAlign: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 16 },
   item: {
     minHeight: 68,
