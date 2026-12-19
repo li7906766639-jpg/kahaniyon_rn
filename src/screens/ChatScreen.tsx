@@ -275,7 +275,7 @@ export function ChatScreen({
     const last = messages.length ? messages[messages.length - 1] : null;
     if (last && last.r === 'u') stick.current = true;
     const t = setTimeout(() => {
-      if (stick.current && scroller.current) scroller.current.scrollToEnd({ animated: true });
+      if (stick.current && scroller.current) scroller.current.scrollToEnd({ animated: false });
     }, 60);
     return () => clearTimeout(t);
   }, [messages.length, busy, error, placed]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -294,7 +294,7 @@ export function ChatScreen({
       setTimeout(() => setPlaced(true), 50);
       return;
     }
-    if (stick.current && scroller.current) scroller.current.scrollToEnd({ animated: true });
+    if (stick.current && scroller.current) scroller.current.scrollToEnd({ animated: false });
   };
 
   const goDown = () => {
