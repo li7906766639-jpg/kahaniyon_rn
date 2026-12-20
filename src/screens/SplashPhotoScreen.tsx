@@ -8,30 +8,58 @@ import { DISPLAY_FONT } from '../theme';
 // Poori screen bharne wala style (naye React Native me absoluteFill nahi milta, isliye seedha likha hai)
 const FILL = { position: 'absolute' as const, left: 0, right: 0, top: 0, bottom: 0 };
 
-/* Splash photo (index.html ke runSplash jaisi): poori screen photo, upar app ka naam,
-   thodi der (ms) tak dikhti hai, phir halke se gayab ho jati hai. */
+/* Splash photo (index.html ke runSplash jaisi):
+   - Photo aur app ka naam EK SAATH, turant dikhte hain (dheere-dheere khulne wala asar nahi).
+   - Jab tak photo taiyar nahi hoti, ye screen dikhti hi nahi (tab tak phone ka pehla parda rukta hai),
+     isliye kaali screen ya adhoori photo kabhi nahi dikhti.
+   - ms second tak dikhti hai, phir halke se gayab ho jati hai. */
 export function SplashPhotoScreen({
   photo,
   name,
   ms,
+  onReady,
   onDone,
 }: {
   photo: string;
   name: string;
   ms: number;
+  /// Photo taiyar ho gayi (ab phone ka pehla parda hata sakte hain)
+  onReady: () => void;
+  /// Splash khatam
   onDone: () => void;
 }) {
-  const op = useRef(new Animated.Value(1)).current;
+  const op = useRef(new Animated.Value(0)).current; // photo aane tak dikhta nahi
+  const started = useRef(false);
+  const timer = useRef<any>(null);
 
-  useEffect(() => {
-    const t = setTimeout(() => {
+  const begin = () => {
+    if (started.current) return;
+    started.current = true;
+    op.setValue(1); // photo aur naam ek saath, turant
+    onReady();
+    timer.current = setTimeout(() => {
       Animated.timing(op, {
         toValue: 0,
         duration: 350,
         useNativeDriver: Platform.OS !== 'web',
       }).start(() => onDone());
     }, Math.max(0, ms - 350));
-    return () => clearTimeout(t);
+  };
+
+  const fail = () => {
+    if (started.current) return;
+    started.current = true;
+    onReady();
+    onDone();
+  };
+
+  useEffect(() => {
+    // Photo 1.5 second me bhi na khule to jaisi hai waisi dikha do
+    const safety = setTimeout(begin, 1500);
+    return () => {
+      clearTimeout(safety);
+      if (timer.current) clearTimeout(timer.current);
+    };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
@@ -39,7 +67,9 @@ export function SplashPhotoScreen({
       <ExpoImage
         source={{ uri: photo }}
         contentFit="cover"
-        transition={450}
+        transition={0}
+        onLoad={begin}
+        onError={fail}
         style={FILL}
       />
       <LinearGradient
@@ -63,7 +93,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    top: '26%',
+    top: '16%',
     textAlign: 'center',
     fontFamily: DISPLAY_FONT,
     fontSize: 56,
