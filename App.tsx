@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, BackHandler, Platform, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { generateHints } from './src/ai/hints';
@@ -71,6 +72,10 @@ type Flags = Record<string, boolean>;
 // Poori screen bharne wala style (naye React Native me absoluteFill nahi milta, isliye seedha likha hai)
 const FILL = { position: 'absolute' as const, left: 0, right: 0, top: 0, bottom: 0 };
 const LOADING_MS = 2000; // loading screen kam se kam itni der
+
+// Phone ka pehla parda (icon wala) tab tak rukega jab tak hamari splash photo taiyar na ho.
+// Isse beech me kaali ya faltu screen nahi dikhti.
+SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function Main({ toast }: { toast: (msg: string) => void }) {
   const auth = useAuth();
@@ -217,6 +222,22 @@ function Main({ toast }: { toast: (msg: string) => void }) {
       sub.remove();
     };
   }, [uid]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Phone ka pehla parda hatao
+  const hideNative = useCallback(() => {
+    SplashScreen.hideAsync().catch(() => {});
+  }, []);
+  // Splash photo ke alawa har haal me parda turant hat jata hai; splash photo ho to uske taiyar hone par
+  useEffect(() => {
+    if (stage === 'check') return;
+    if (stage === 'splash' && (splash === undefined || splash)) return;
+    hideNative();
+  }, [stage, splash, hideNative]);
+  // Safety: kuch bhi ho, 4 second me parda hat jaye
+  useEffect(() => {
+    const t = setTimeout(hideNative, 4000);
+    return () => clearTimeout(t);
+  }, [hideNative]);
 
   // Kram: pehle net dekho, phir tay karo ki pehle kya dikhana hai
   useEffect(() => {
@@ -842,21 +863,20 @@ function Main({ toast }: { toast: (msg: string) => void }) {
           }}
         />
       ) : null}
-      {stage === 'check' || (stage === 'splash' && splash === undefined) ? (
-        <View style={[FILL, { backgroundColor: '#0d0d0d', zIndex: 9000, elevation: 9000 }]} />
+      {/* Loading screen: splash ke neeche bhi rehti hai (jab net hai), taaki splash gayab hote hi seedha loading dikhe, Home ki jhalak nahi */}
+      {stage === 'loading' || (stage === 'splash' && startOnline.current) ? (
+        <View style={[FILL, { backgroundColor: '#0d0d0d', zIndex: 8500, elevation: 8500, paddingTop: ins.top }]}>
+          <SkeletonScreen />
+        </View>
       ) : null}
       {stage === 'splash' && splash ? (
         <SplashPhotoScreen
           photo={splash.photo}
           name={String(splash.name || CONFIG.appName).toLowerCase()}
           ms={2500}
+          onReady={hideNative}
           onDone={() => nextStage('splash')}
         />
-      ) : null}
-      {stage === 'loading' ? (
-        <View style={[FILL, { backgroundColor: '#0d0d0d', zIndex: 8500, elevation: 8500, paddingTop: ins.top }]}>
-          <SkeletonScreen />
-        </View>
       ) : null}
       {!online ? <OfflineScreen /> : null}
     </View>
