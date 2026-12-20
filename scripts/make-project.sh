@@ -10,7 +10,7 @@ npx --yes create-expo-app@latest appgen --template blank-typescript --no-install
 
 cd appgen
 npm install
-npx expo install react-native-svg expo-linear-gradient react-native-safe-area-context @expo/vector-icons @react-native-async-storage/async-storage @react-native-google-signin/google-signin expo-image-picker expo-image expo-speech @react-native-community/netinfo react-dom react-native-web @expo/metro-runtime
+npx expo install react-native-svg expo-linear-gradient react-native-safe-area-context @expo/vector-icons @react-native-async-storage/async-storage @react-native-google-signin/google-signin expo-image-picker expo-image expo-speech expo-splash-screen @react-native-community/netinfo react-dom react-native-web @expo/metro-runtime
 cd ..
 
 # Aapki files rakho
@@ -29,6 +29,8 @@ if [ -f icon.png ]; then
   else
     cp icon.png appgen/assets/adaptive-icon.png
   fi
+  # Template ki default (safed gola wali) tasveeron ko bhi badal do, chahe unka naam kuch bhi ho
+  find appgen/assets -type f -iname '*splash*' -exec cp icon.png {} \;
   echo "app icon lagaya gaya"
 else
   echo "ICON NAHI MILA: icon.png aur adaptive-icon.png repo ke pehle page par (App.tsx ke saath) rakho"
