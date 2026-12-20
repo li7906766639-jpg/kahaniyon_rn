@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -13,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { GOOGLE_WEB_CLIENT_ID, googleConfigured } from '../auth/googleConfig';
 import { googleCredential, preloadGoogle } from '../auth/googleNative';
+import { BusyOverlay } from '../components/BusyOverlay';
 import { LegalSheet } from '../components/ProfileSheets';
 import { CONFIG } from '../config';
 import type { AppInfo } from '../data/appInfo';
@@ -74,6 +76,7 @@ export function WelcomeScreen({ info, profile, onFinish, toast }: Props) {
   const [email, setEmail] = useState('');
   const [pass, setPass] = useState('');
   const [busy, setBusy] = useState(false);
+  const [starting, setStarting] = useState(false); // "Shuru karo" dabane ke baad ghumne wala
   const [legal, setLegal] = useState<LegalKey | null>(null);
 
   const [name, setName] = useState(profile.name === 'Tum' ? '' : profile.name);
@@ -183,6 +186,7 @@ export function WelcomeScreen({ info, profile, onFinish, toast }: Props) {
   /* ---------- "Shuru karo" ---------- */
 
   const finish = () => {
+    if (starting) return;
     if (!user) {
       toast('Pehle login karo. Login ke bina aage nahi badh sakte.');
       return;
@@ -204,14 +208,19 @@ export function WelcomeScreen({ info, profile, onFinish, toast }: Props) {
       toast('Ye app sirf 18 saal ya usse zyada umar walon ke liye hai.');
       return;
     }
-    onFinish({
-      name: n,
-      phone: phone.trim(),
-      avatar: profile.avatar,
-      gender,
-      dob: dobStr,
-      onboarded: true,
-    });
+    // Thodi der gol-gol ghumne wala dikhao, phir aage badho
+    Keyboard.dismiss();
+    setStarting(true);
+    setTimeout(() => {
+      onFinish({
+        name: n,
+        phone: phone.trim(),
+        avatar: profile.avatar,
+        gender,
+        dob: dobStr,
+        onboarded: true,
+      });
+    }, 1000);
   };
 
   /* ---------- screen ---------- */
@@ -450,6 +459,7 @@ export function WelcomeScreen({ info, profile, onFinish, toast }: Props) {
         ) : null}
       </ScrollView>
       <LegalSheet which={legal} info={info} onClose={() => setLegal(null)} />
+      <BusyOverlay visible={starting} text="Aapka account taiyar ho raha hai..." />
     </KeyboardAvoidingView>
   );
 }
