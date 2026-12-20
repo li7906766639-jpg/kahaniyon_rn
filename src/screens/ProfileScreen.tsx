@@ -12,8 +12,10 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 
+import { BusyOverlay } from '../components/BusyOverlay';
 import { Coin } from '../components/Chrome';
 import { ProfileSheets, SheetKey } from '../components/ProfileSheets';
+import { Sheet, SheetButton } from '../components/Sheet';
 import { CONFIG } from '../config';
 import type { AppInfo } from '../data/appInfo';
 import type { ChatMap } from '../data/chats';
@@ -73,6 +75,8 @@ export function ProfileScreen(p: Props) {
   const { width: W } = useWindowDimensions();
   const [sheet, setSheet] = useState<SheetKey>(null);
   const [spl, setSpl] = useState('');
+  const [askLogout, setAskLogout] = useState(false); // "Log out karna hai?" poochne wala dabba
+  const [loggingOut, setLoggingOut] = useState(false); // logout ke waqt ghumne wala
   const splCount = Number(p.info.splashCount) || 0;
   useEffect(() => {
     splashStatus(splCount).then(setSpl);
@@ -97,6 +101,19 @@ export function ProfileScreen(p: Props) {
   const itemW = Math.floor((W - 40 - 16) / 2);
   const brand = (p.info.appName as string) || CONFIG.appName;
 
+  /// Confirm ke baad: thodi der ghumne wala, phir seedha welcome screen
+  const doLogout = async () => {
+    setAskLogout(false);
+    setLoggingOut(true);
+    await new Promise<void>((r) => setTimeout(r, 1000));
+    // Dono badlav ek saath, taaki beech me koi purani screen na jhalke
+    const out = auth.signOut();
+    p.onSaveProfile({ ...p.profile, onboarded: false });
+    await out;
+    setLoggingOut(false);
+    p.toast('Logout ho gaya');
+  };
+
   const act = async (k: string) => {
     if (k === 'details') setSheet('details');
     else if (k === 'msghist') setSheet('history');
@@ -114,10 +131,7 @@ export function ProfileScreen(p: Props) {
       if (r === 'copied') p.toast('Link copy ho gaya');
       else if (r === 'failed') p.toast('Share nahi ho paya');
     } else if (k === 'logout') {
-      await auth.signOut();
-      // Logout ke baad welcome screen wapas aati hai (index.html jaisa)
-      p.onSaveProfile({ ...p.profile, onboarded: false });
-      p.toast('Logout ho gaya');
+      setAskLogout(true);
     }
   };
 
@@ -213,6 +227,17 @@ export function ProfileScreen(p: Props) {
         <Text style={[styles.ver, { color: c.muted }]}>{name}</Text>
         <Text style={[styles.ver, { color: c.muted }]}>{'Splash: ' + spl}</Text>
       </ScrollView>
+
+      <Sheet
+        visible={askLogout}
+        onClose={() => setAskLogout(false)}
+        title="Log out"
+        text="Aap logout ho jaoge aur seedha pehli (welcome) screen par pahunchoge. Aage badhein?"
+      >
+        <SheetButton label="Haan, logout karo" kind="danger" onPress={doLogout} />
+        <SheetButton label="Cancel" kind="ghost" onPress={() => setAskLogout(false)} />
+      </Sheet>
+      <BusyOverlay visible={loggingOut} text="Logout ho raha hai..." />
 
       <ProfileSheets
         which={sheet}
