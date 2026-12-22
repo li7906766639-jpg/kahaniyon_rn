@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -11,6 +12,9 @@ import {
 } from 'react-native';
 
 import { useColors } from '../theme';
+
+// Poori screen bharne wala style (naye React Native me absoluteFillObject nahi milta, isliye seedha likha hai)
+const FILL = { position: 'absolute' as const, left: 0, right: 0, top: 0, bottom: 0 };
 
 /// Neeche se upar aane wali sheet (Guide, Report, haan/na wale sawal).
 export function Sheet({
@@ -51,11 +55,14 @@ export function SheetButton({
   onPress,
   kind,
   disabled,
+  loading,
 }: {
   label: string;
   onPress: () => void;
   kind?: 'primary' | 'ghost' | 'danger';
   disabled?: boolean;
+  /// true ho to label ki jagah gol-gol ghumne wala dikhta hai (aur button dabta nahi)
+  loading?: boolean;
 }) {
   const c = useColors();
   const bg = kind === 'danger' ? '#e5322d' : kind === 'ghost' ? c.surface2 : '#ff4d8d';
@@ -63,18 +70,22 @@ export function SheetButton({
   return (
     <Pressable
       accessibilityLabel={label}
-      disabled={disabled}
+      disabled={disabled || loading}
       onPress={onPress}
-      style={[styles.btn, { backgroundColor: bg, opacity: disabled ? 0.6 : 1 }]}
+      style={[styles.btn, { backgroundColor: bg, opacity: disabled && !loading ? 0.6 : 1 }]}
     >
-      <Text style={[styles.btnT, { color: fg }]}>{label}</Text>
+      {loading ? (
+        <ActivityIndicator color={fg} />
+      ) : (
+        <Text style={[styles.btnT, { color: fg }]}>{label}</Text>
+      )}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1, justifyContent: 'flex-end' },
-  back: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.6)' },
+  back: { ...FILL, backgroundColor: 'rgba(0,0,0,0.6)' },
   body: {
     maxHeight: '92%',
     borderTopLeftRadius: 24,
