@@ -7,6 +7,9 @@ import type { Story } from '../types';
 import { Coin } from './Chrome';
 import { Sheet, SheetButton } from './Sheet';
 
+// Poori screen bharne wala style (naye React Native me absoluteFillObject nahi milta, isliye seedha likha hai)
+const FILL = { position: 'absolute' as const, left: 0, right: 0, top: 0, bottom: 0 };
+
 export const REPORT_REASONS = [
   'Inappropriate content',
   'Spam',
@@ -79,6 +82,8 @@ export function ChatMenu({ open, onClose, story, busy, actions, toast }: Props) 
   const [reason, setReason] = useState(REPORT_REASONS[0]);
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
+  // Replay ya Delete ke "haan" ke baad thodi der gol-gol ghumne wala, phir kaam
+  const [working, setWorking] = useState<null | 'restart' | 'delete'>(null);
   const price = story.price > 0 ? story.price : 0;
 
   const pick = (w: Which) => {
@@ -90,6 +95,20 @@ export function ChatMenu({ open, onClose, story, busy, actions, toast }: Props) 
     setWhich(w);
   };
   const close = () => setWhich(null);
+  // Ghumne wala chal raha ho to sheet band nahi hoti
+  const closeSafe = () => {
+    if (!working) close();
+  };
+
+  const run = (kind: 'restart' | 'delete', fn: () => void) => {
+    if (working) return;
+    setWorking(kind);
+    setTimeout(() => {
+      setWorking(null);
+      close();
+      fn();
+    }, 1000);
+  };
 
   const sendReport = async () => {
     if (sending) return;
@@ -207,42 +226,40 @@ export function ChatMenu({ open, onClose, story, busy, actions, toast }: Props) 
 
       <Sheet
         visible={which === 'restart'}
-        onClose={close}
+        onClose={closeSafe}
         title="Replay"
         text="Kahani shuru se start hogi. Purani chat hat jayegi. Aage badhein?"
       >
         <SheetButton
           label="Haan, shuru karo"
-          onPress={() => {
-            close();
-            actions.restart();
-          }}
+          loading={working === 'restart'}
+          disabled={!!working}
+          onPress={() => run('restart', actions.restart)}
         />
-        <SheetButton label="Cancel" kind="ghost" onPress={close} />
+        <SheetButton label="Cancel" kind="ghost" disabled={!!working} onPress={close} />
       </Sheet>
 
       <Sheet
         visible={which === 'delete'}
-        onClose={close}
+        onClose={closeSafe}
         title="Delete Chat"
         text="Ye chat hamesha ke liye delete ho jayegi. Aage badhein?"
       >
         <SheetButton
           label="Delete karo"
           kind="danger"
-          onPress={() => {
-            close();
-            actions.remove();
-          }}
+          loading={working === 'delete'}
+          disabled={!!working}
+          onPress={() => run('delete', actions.remove)}
         />
-        <SheetButton label="Cancel" kind="ghost" onPress={close} />
+        <SheetButton label="Cancel" kind="ghost" disabled={!!working} onPress={close} />
       </Sheet>
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFillObject, zIndex: 29 },
+  backdrop: { ...FILL, zIndex: 29 },
   menu: {
     position: 'absolute',
     top: 64,
