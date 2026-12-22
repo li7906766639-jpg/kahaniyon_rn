@@ -8,7 +8,6 @@ import { generateHints } from './src/ai/hints';
 import { generateScenePhoto, getPhotoCfg } from './src/ai/photo';
 import { generateReply } from './src/ai/reply';
 import { BottomNav, NavKey } from './src/components/Chrome';
-import { BusyOverlay } from './src/components/BusyOverlay';
 import { Toast } from './src/components/Toast';
 import {
   addAiMessage,
@@ -99,8 +98,6 @@ function Main({ toast }: { toast: (msg: string) => void }) {
   const [errors, setErrors] = useState<Record<string, string | null>>({});
   const [unread, setUnread] = useState<Record<string, number>>({});
   const [speakingId, setSpeakingId] = useState<string | null>(null);
-  // Thodi der gol-gol ghumne wala: khali = nahi, nahi to uske neeche ka likha dikhta hai
-  const [busyMsg, setBusyMsg] = useState('');
   const speakTok = useRef(0);
   // Splash photo: app kholte hi 2.5 second (phone me save photos me se koi ek). undefined = abhi padh rahe hain
   const [splash, setSplash] = useState<{ photo: string; name: string } | null | undefined>(undefined);
@@ -647,15 +644,6 @@ function Main({ toast }: { toast: (msg: string) => void }) {
     runAi(id);
   };
 
-  /// Pehle ghumne wala dikhao, ms ke baad kaam karo
-  const withSpinner = (msg: string, ms: number, fn: () => void) => {
-    setBusyMsg(msg);
-    setTimeout(() => {
-      fn();
-      setBusyMsg('');
-    }, ms);
-  };
-
   // ---- teen-dot menu ke kaam ----
   const restartChat = (id: string) => {
     dropImgs(imgKeysOf(chatsRef.current[id]));
@@ -798,7 +786,7 @@ function Main({ toast }: { toast: (msg: string) => void }) {
         onBack={goBack}
         onRetry={() => retry(opened.id)}
         menuActions={{
-          restart: () => withSpinner('Kahani dobara shuru ho rahi hai...', 1000, () => restartChat(opened.id)),
+          restart: () => restartChat(opened.id),
           remove: () => deleteChat(opened.id),
           report: (reason, note) => sendReport(opened.id, reason, note),
           share: () => shareStory(opened),
@@ -839,6 +827,11 @@ function Main({ toast }: { toast: (msg: string) => void }) {
         chats={chats}
         coins={coins}
         unread={unread}
+        refreshing={refreshing}
+        onRefresh={async () => {
+          await refresh();
+          auth.refreshCoins();
+        }}
         onOpen={open}
         onCoins={toCoins}
         onProfile={toProfile}
@@ -890,7 +883,6 @@ function Main({ toast }: { toast: (msg: string) => void }) {
           onDone={() => nextStage('splash')}
         />
       ) : null}
-      <BusyOverlay visible={!!busyMsg} text={busyMsg} />
       {!online ? <OfflineScreen /> : null}
     </View>
   );
