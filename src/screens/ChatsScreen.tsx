@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -14,7 +15,7 @@ import { Header } from '../components/Chrome';
 import { Cover } from '../components/Cover';
 import { ChatMap, chatRows, fmtChatDate, previewOf } from '../data/chats';
 import { CONFIG } from '../config';
-import { useColors } from '../theme';
+import { PINK, useColors } from '../theme';
 import type { Story } from '../types';
 
 type Props = {
@@ -22,6 +23,9 @@ type Props = {
   chats: ChatMap;
   coins: number;
   unread: Record<string, number>;
+  /// Neeche kheencho to taaza karo (Home jaisa)
+  refreshing: boolean;
+  onRefresh: () => void;
   onOpen: (s: Story) => void;
   onCoins: () => void;
   onProfile: () => void;
@@ -48,6 +52,9 @@ export function ChatsScreen(p: Props) {
         style={{ flex: 1 }}
         contentContainerStyle={styles.body}
         keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl refreshing={p.refreshing} onRefresh={p.onRefresh} tintColor={PINK} />
+        }
       >
         <View style={styles.titleRow}>
           <Text style={[styles.title, { color: c.text }]}>Aapki chats</Text>
@@ -134,7 +141,7 @@ export function ChatsScreen(p: Props) {
 }
 
 const styles = StyleSheet.create({
-  body: { paddingHorizontal: 20, paddingBottom: 110 },
+  body: { paddingHorizontal: 20, paddingBottom: 110, flexGrow: 1 },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
