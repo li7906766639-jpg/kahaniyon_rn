@@ -16,6 +16,7 @@ import {
   View,
 } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
+import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -23,6 +24,7 @@ import { ChatMenu } from '../components/ChatMenu';
 import { Coin } from '../components/Chrome';
 import { Cover, CoverTitle } from '../components/Cover';
 import { RichText } from '../components/RichText';
+import { Sheet, SheetButton } from '../components/Sheet';
 import { TypingDots } from '../components/TypingDots';
 import { Chat, COIN_COST, MSG_MAX } from '../data/chats';
 import { loadImg } from '../data/photoStore';
@@ -254,6 +256,19 @@ export function ChatScreen({
 
   // ---- Photo banane se pehle poochho ----
   const [askPhoto, setAskPhoto] = useState<string | null>(null);
+
+  // ---- Message copy: kisi bhi message par der tak dabao ----
+  const [copyText, setCopyText] = useState<string | null>(null);
+  const doCopy = async () => {
+    const txt = (copyText || '').replace(/\*/g, '').replace(/[ \t]+\n/g, '\n').trim();
+    setCopyText(null);
+    try {
+      await Clipboard.setStringAsync(txt);
+      toast('Message copy ho gaya');
+    } catch (e) {
+      toast('Copy nahi ho paya');
+    }
+  };
   // Creator ke chuné hue rang (sahi #rrggbb ho tabhi), nahi to app ke apne rang
   const hex = (v?: string): string => (/^#[0-9a-f]{6}$/i.test(String(v || '')) ? String(v) : '');
   const aiBg = hex(look && look.ai) || c.ai;
@@ -397,36 +412,36 @@ export function ChatScreen({
         <AboutCard story={story} innerWidth={W - 32 - 28} />
         {opening.trim() ? (
           <View style={styles.row}>
-            <View style={[styles.bub, styles.bubA, { backgroundColor: aiBg }]}>
+            <Pressable onLongPress={() => setCopyText(opening)} delayLongPress={350} style={[styles.bub, styles.bubA, { backgroundColor: aiBg }]}>
               <RichText
                 text={opening}
                 style={[styles.bubT, bubFont, { color: aiTx }]}
                 emStyle={{ color: emC }}
               />
-            </View>
+            </Pressable>
           </View>
         ) : null}
         {messages.map((m) =>
           m.r === 'u' ? (
             <View key={m.id} style={[styles.row, styles.rowU]}>
-              <View style={[styles.bub, styles.bubU, { backgroundColor: userBg }]}>
+              <Pressable onLongPress={() => setCopyText(m.t)} delayLongPress={350} style={[styles.bub, styles.bubU, { backgroundColor: userBg }]}>
                 <RichText
                   text={m.t}
                   style={[styles.bubT, bubFont, { color: userTx }]}
                   emStyle={{ opacity: 0.7 }}
                 />
-              </View>
+              </Pressable>
             </View>
           ) : (
             <React.Fragment key={m.id}>
               <View style={styles.row}>
-                <View style={[styles.bub, styles.bubA, { backgroundColor: aiBg }]}>
+                <Pressable onLongPress={() => setCopyText(m.t)} delayLongPress={350} style={[styles.bub, styles.bubA, { backgroundColor: aiBg }]}>
                   <RichText
                     text={m.t}
                     style={[styles.bubT, bubFont, { color: aiTx }]}
                     emStyle={{ color: emC }}
                   />
-                </View>
+                </Pressable>
               </View>
               {imgBusyId === m.id ? (
                 <View style={[styles.genph, { width: picW, backgroundColor: c.surface, borderColor: c.line }]}>
@@ -684,6 +699,20 @@ export function ChatScreen({
           </View>
         </View>
       </Modal>
+
+      <Sheet
+        visible={copyText !== null}
+        onClose={() => setCopyText(null)}
+        title="Message"
+        text={
+          copyText
+            ? copyText.replace(/\*/g, '').trim().slice(0, 160) + (copyText.length > 160 ? '...' : '')
+            : ''
+        }
+      >
+        <SheetButton label="Copy karo" onPress={doCopy} />
+        <SheetButton label="Cancel" kind="ghost" onPress={() => setCopyText(null)} />
+      </Sheet>
 
       <ChatMenu
         open={menuOpen}
