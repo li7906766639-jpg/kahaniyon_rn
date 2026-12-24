@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Linking, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 
 import type { AppInfo } from '../data/appInfo';
-import { fmtC, Pack, upiLink } from '../data/coins';
+import { cleanUtr, fmtC, Pack, upiLink } from '../data/coins';
+import { waLink } from '../data/links';
 import { submitPayment } from '../data/payments';
 import type { Profile } from '../data/profile';
 import { useColors } from '../theme';
@@ -17,19 +19,100 @@ type Props = {
   buyFrom: { id: string; title: string } | null;
   getToken: () => Promise<string | null>;
   onClose: () => void;
+  /// Request chali gayi, ab seedha Home screen par jao
+  onHome: () => void;
   toast: (m: string) => void;
 };
 
+const RED = '#ff6b5e';
+
 /// UPI se payment: QR, UPI app ka button, UTR likhne ki jagah.
-export function PaySheet({ pack, info, user, profile, buyFrom, getToken, onClose, toast }: Props) {
+/// Saare sandesh (galti ya safalta) sheet ke andar hi dikhte hain, kyunki toast sheet ke peeche chhup jata hai.
+export function PaySheet({ pack, info, user, profile, buyFrom, getToken, onClose, onHome, toast }: Props) {
   const c = useColors();
   const { width: W } = useWindowDimensions();
   const [utr, setUtr] = useState('');
   const [sending, setSending] = useState(false);
+  const [err, setErr] = useState('');
+  // Request chali gayi to ye bhar jata hai aur "Request bhej di gayi" wala roop dikhta hai
+  const [sentUtr, setSentUtr] = useState('');
+  const [sentPack, setSentPack] = useState<Pack | null>(null);
   const upi = String(info.upiId || '').trim();
 
+  // Sheet band hone par sab saaf, taaki agli baar naya shuru ho
+  useEffect(() => {
+    if (!pack) {
+      setUtr('');
+      setErr('');
+      setSentUtr('');
+      setSentPack(null);
+      setSending(false);
+    }
+  }, [pack]);
+
   if (!pack) return <Sheet visible={false} onClose={onClose} title="" />;
-  const title = fmtC(pack.coins) + ' Coins \u2014 \u20B9' + pack.price;
+  const pk: Pack = pack;
+  const title = fmtC(pk.coins) + ' Coins \u2014 \u20B9' + pk.price;
+
+  const goHome = () => {
+    setSentUtr('');
+    setSentPack(null);
+    setErr('');
+    onHome();
+  };
+
+  // ---------- Request chali gayi ----------
+  if (sentUtr && sentPack) {
+    const sp = sentPack;
+    const msg =
+      'Namaste, maine ' +
+      fmtC(sp.coins) +
+      ' coins (Rs ' +
+      sp.price +
+      ') ka payment kiya hai. UTR: ' +
+      sentUtr +
+      '. Kripya jaldi coins jod dijiye.';
+    const wa = waLink(info.whatsapp);
+    const waUrl = wa ? wa + (wa.indexOf('?') >= 0 ? '&' : '?') + 'text=' + encodeURIComponent(msg) : '';
+    const mail = String(info.supportEmail || '').trim();
+    const mailUrl = mail
+      ? 'mailto:' + mail + '?subject=' + encodeURIComponent('Coins payment: ' + sentUtr) + '&body=' + encodeURIComponent(msg)
+      : '';
+    const hasContact = !!(waUrl || mailUrl);
+    return (
+      <Sheet
+        visible
+        onClose={goHome}
+        title="Request bhej di gayi"
+        text="Aapke paise check hone ke baad coins mil jayenge. Jaldi coins lene ke liye sampark karo."
+      >
+        <View style={styles.okRow}>
+          <Ionicons name="checkmark-circle" size={56} color="#22c55e" />
+        </View>
+        {err ? <Text style={[styles.err, { color: RED }]}>{err}</Text> : null}
+        {waUrl ? (
+          <SheetButton
+            label="WhatsApp par sampark karo"
+            onPress={() => {
+              setErr('');
+              Linking.openURL(waUrl).catch(() => setErr('WhatsApp nahi khul paya.'));
+            }}
+          />
+        ) : null}
+        {mailUrl ? (
+          <SheetButton
+            label="Email se sampark karo"
+            kind={waUrl ? 'ghost' : 'primary'}
+            onPress={() => {
+              setErr('');
+              Linking.openURL(mailUrl).catch(() => setErr('Email app nahi khuli.'));
+            }}
+          />
+        ) : null}
+        <SheetButton label="Home par jao" kind={hasContact ? 'ghost' : 'primary'} onPress={goHome} />
+      </Sheet>
+    );
+  }
 
   if (!upi) {
     return (
@@ -44,20 +127,34 @@ export function PaySheet({ pack, info, user, profile, buyFrom, getToken, onClose
     );
   }
 
-  const link = upiLink(info, pack);
+  const link = upiLink(info, pk);
   const qr = Math.min(240, W - 120);
 
   const send = async () => {
     if (sending) return;
-    setSending(true);
-    const token = await getToken();
-    const r = await submitPayment({ pack, utrRaw: utr, user, profile, buyFrom, token });
-    setSending(false);
-    toast(r.message);
-    if (r.ok) {
-      setUtr('');
-      onClose();
+    setErr('');
+    // Log me aksar log UPI ID likh dete hain, UTR nahi
+    if (utr.indexOf('@') >= 0) {
+      setErr(
+        'Ye UPI ID lag rahi hai. UTR ek number hota hai (jaise 412345678901) jo payment ke baad aapki payment app me "UPI Ref No" ya "Transaction ID" ke naam se dikhta hai.',
+      );
+      return;
     }
+    setSending(true);
+    try {
+      const token = await getToken();
+      const r = await submitPayment({ pack: pk, utrRaw: utr, user, profile, buyFrom, token });
+      if (r.ok) {
+        setSentUtr(cleanUtr(utr));
+        setSentPack(pk);
+        setUtr('');
+      } else {
+        setErr(r.message);
+      }
+    } catch (e) {
+      setErr('Request nahi gayi. Internet check karo.');
+    }
+    setSending(false);
   };
 
   return (
@@ -68,7 +165,8 @@ export function PaySheet({ pack, info, user, profile, buyFrom, getToken, onClose
       <SheetButton
         label="UPI app se pay karo"
         onPress={() => {
-          Linking.openURL(link).catch(() => toast('UPI app nahi mili. QR scan karo.'));
+          setErr('');
+          Linking.openURL(link).catch(() => setErr('UPI app nahi mili. QR scan karo.'));
         }}
       />
       <Text style={[styles.hint, { color: c.muted }]}>
@@ -79,15 +177,24 @@ export function PaySheet({ pack, info, user, profile, buyFrom, getToken, onClose
       <Text style={[styles.label, { color: c.muted }]}>UTR / Transaction ID</Text>
       <TextInput
         value={utr}
-        onChangeText={setUtr}
+        onChangeText={(t) => {
+          setUtr(t);
+          if (err) setErr('');
+        }}
         placeholder="jaise 412345678901"
         placeholderTextColor={c.muted}
         autoCapitalize="characters"
         autoCorrect={false}
-        style={[styles.input, { backgroundColor: c.surface, borderColor: c.line, color: c.text }]}
+        style={[styles.input, { backgroundColor: c.surface, borderColor: err ? RED : c.line, color: c.text }]}
       />
-      <SheetButton label={sending ? 'Bhej raha hoon...' : 'Bhej diya'} onPress={send} disabled={sending} />
-      <SheetButton label="Band karo" kind="ghost" onPress={onClose} />
+      {err ? <Text style={[styles.err, { color: RED }]}>{err}</Text> : null}
+      <SheetButton
+        label={sending ? 'Bhej raha hoon...' : 'Bhej diya'}
+        loading={sending}
+        disabled={sending}
+        onPress={send}
+      />
+      <SheetButton label="Band karo" kind="ghost" disabled={sending} onPress={onClose} />
     </Sheet>
   );
 }
@@ -112,4 +219,6 @@ const styles = StyleSheet.create({
     fontSize: 17,
     marginBottom: 4,
   },
+  err: { fontSize: 14.5, lineHeight: 21, marginTop: 8, marginBottom: 2 },
+  okRow: { alignItems: 'center', marginBottom: 8 },
 });
