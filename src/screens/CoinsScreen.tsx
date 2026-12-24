@@ -25,6 +25,8 @@ type Props = {
   profile: Profile;
   buyFrom: { id: string; title: string } | null;
   onBack: () => void;
+  /// Payment ki request chali gayi: seedha Home screen par jao
+  onHome: () => void;
   onHistory: () => void;
   toast: (m: string) => void;
 };
@@ -149,6 +151,10 @@ export function CoinsScreen(p: Props) {
         buyFrom={p.buyFrom}
         getToken={auth.getToken}
         onClose={() => setPaying(false)}
+        onHome={() => {
+          setPaying(false);
+          p.onHome();
+        }}
         toast={p.toast}
       />
     </View>
