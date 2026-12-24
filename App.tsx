@@ -742,6 +742,12 @@ function Main({ toast }: { toast: (msg: string) => void }) {
         profile={profile}
         buyFrom={buyFrom}
         onBack={goBack}
+        onHome={() => {
+          // Payment ki request chali gayi: saari beech ki screens hata kar seedha Home
+          setOv([]);
+          setOpenId(null);
+          setNav('home');
+        }}
         onHistory={() => pushOv('phist')}
         toast={toast}
       />
