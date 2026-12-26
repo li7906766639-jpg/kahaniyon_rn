@@ -46,6 +46,7 @@ import {
   Content,
   cacheContent,
   EMPTY_CONTENT,
+  loadBoysContent,
   loadCachedContent,
   loadContent,
   mergeStories,
@@ -84,6 +85,8 @@ function Main({ toast }: { toast: (msg: string) => void }) {
   const online = net.online;
   const ins = useSafeAreaInsets();
   const [content, setContent] = useState<Content>(EMPTY_CONTENT);
+  // Ladkon ke characters (connect/boys.json). Sirf ladki users ko dikhenge.
+  const [boys, setBoys] = useState<Content | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [chats, setChats] = useState<ChatMap>({});
   const [profile, setProfile] = useState<Profile>(DEFAULT_PROFILE);
@@ -116,7 +119,11 @@ function Main({ toast }: { toast: (msg: string) => void }) {
   const imgBusyRef = useRef<string | null>(null);
 
   const info = useMemo(() => mergeInfo(cloud), [cloud]);
-  const stories = useMemo(() => mergeStories(content), [content]);
+  // Kahaniyan: user ke gender ke hisaab se (ladki -> connect/boys.json, ladka -> content.json)
+  const stories = useMemo(
+    () => mergeStories(content, boys, profile.gender),
+    [content, boys, profile.gender],
+  );
   // Creator ne app ka naam badla ho to header, welcome, splash sab jagah wahi dikhe
   if (info.appName) CONFIG.appName = String(info.appName).toLowerCase();
   // Creator ke chat ke rang aur akshar ka size (app settings se, bina APK banaye badalte hain)
@@ -166,6 +173,8 @@ function Main({ toast }: { toast: (msg: string) => void }) {
     const c = await loadContent();
     if (c) applyContent(c);
     else toast('Naya content nahi aa paya. Internet check karo.');
+    const b = await loadBoysContent();
+    if (b) setBoys(b);
     setRefreshing(false);
   }, [applyContent, toast]);
 
@@ -176,6 +185,9 @@ function Main({ toast }: { toast: (msg: string) => void }) {
     });
     loadContent().then((c) => {
       if (c) applyContent(c);
+    });
+    loadBoysContent().then((b) => {
+      if (b) setBoys(b);
     });
     loadProfile().then((p) => {
       setProfile(p);
