@@ -1,7 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  NativeScrollEvent,
-  NativeSyntheticEvent,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -21,6 +19,8 @@ import {
   RailItem,
   Top10Row,
 } from '../components/StoryCards';
+import { HeroDots } from '../components/HeroDots';
+import { useHeroAutoScroll } from '../hooks/useHeroAutoScroll';
 import {
   GENRES,
   inGenre,
@@ -49,6 +49,7 @@ type Props = {
 };
 
 const PAD = 20;
+const HERO_GAP = 14;
 
 function SecHead({
   title,
@@ -76,10 +77,10 @@ export function HomeScreen(p: Props) {
   const c = useColors();
   const { width: W } = useWindowDimensions();
   const [tab, setTab] = useState('foryou');
-  const [heroIdx, setHeroIdx] = useState(0);
 
   const L = p.stories;
   const heroW = W - PAD * 2;
+  const heroStep = heroW + HERO_GAP;
   // Do card ek line me: beech ki jagah (space-between) card nahi, isliye thodi si extra jagah chhodi hai
   // (pehle ekdam barabar naap tha, isse web par doosra card neeche chala jata tha)
   const gridW = Math.floor((W - PAD * 2 - 16) / 2);
@@ -92,10 +93,12 @@ export function HomeScreen(p: Props) {
   );
   const popOf = (id: string) => p.pop[id] || 0;
 
-  const onHeroScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const i = Math.round(e.nativeEvent.contentOffset.x / (heroW + 14));
-    if (i !== heroIdx) setHeroIdx(i);
-  };
+  // Hero auto-scroll: sirf Home tab par chalega
+  const hero = useHeroAutoScroll({
+    count: byNew.length,
+    step: heroStep,
+    enabled: tab === 'foryou',
+  });
 
   let body: React.ReactNode;
 
@@ -103,17 +106,20 @@ export function HomeScreen(p: Props) {
     const shown = new Set([...byNew.slice(0, 8), ...byPop.slice(0, 4)].map((s) => s.id));
     const rest = L.filter((s) => !shown.has(s.id));
     const grid = rest.length ? rest : L;
-    const dots = byNew.slice(0, 8);
     body = (
       <View>
         <ScrollView
+          ref={hero.ref}
           horizontal
           showsHorizontalScrollIndicator={false}
-          snapToInterval={heroW + 14}
+          snapToInterval={heroStep}
           decelerationRate="fast"
-          onScroll={onHeroScroll}
+          onScroll={(e) => hero.onScroll(e.nativeEvent.contentOffset.x)}
+          onScrollBeginDrag={hero.onDragStart}
+          onScrollEndDrag={hero.onDragEnd}
+          onMomentumScrollEnd={hero.onDragEnd}
           scrollEventThrottle={16}
-          contentContainerStyle={{ paddingHorizontal: PAD, gap: 14 }}
+          contentContainerStyle={{ paddingHorizontal: PAD, gap: HERO_GAP }}
         >
           {byNew.map((s) => (
             <HeroSlide
@@ -126,17 +132,7 @@ export function HomeScreen(p: Props) {
             />
           ))}
         </ScrollView>
-        <View style={styles.dots}>
-          {dots.map((s, i) => (
-            <View
-              key={s.id}
-              style={[
-                styles.dot,
-                i === heroIdx && { width: 18, borderRadius: 3, backgroundColor: PINK },
-              ]}
-            />
-          ))}
-        </View>
+        <HeroDots count={byNew.length} active={hero.index} />
 
         <View style={styles.pad}>
           <SecHead title="Chat jaari rakho" link="Sab dekho" onLink={p.onChats} />
@@ -310,14 +306,6 @@ const styles = StyleSheet.create({
   },
   h2: { fontSize: 22, fontWeight: '700' },
   lnk: { fontSize: 13, color: PINK, fontWeight: '600' },
-  dots: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 5,
-    marginTop: 8,
-    marginBottom: 2,
-  },
-  dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: '#3a2f48' },
   empty: { fontSize: 15, paddingHorizontal: PAD, paddingVertical: 6 },
   empty0: { fontSize: 15, paddingVertical: 6 },
   gtiles: { flexDirection: 'row', gap: 10 },
