@@ -9,6 +9,8 @@ import type { Gender } from './profile';
 export type Content = {
   edits: Record<string, Partial<Story>>;
   custom: Story[];
+  /// Creator ne jin characters ko delete kiya hai unki id. Ye app mein nahi dikhenge.
+  deleted?: string[];
 };
 
 export const EMPTY_CONTENT: Content = { edits: {}, custom: [] };
@@ -39,7 +41,7 @@ export async function loadContent(file: string = 'content.json'): Promise<Conten
     if (!r.ok) return null;
     const j = await r.json();
     if (!j || typeof j !== 'object') return null;
-    return { edits: j.edits || {}, custom: j.custom || [] };
+    return { edits: j.edits || {}, custom: j.custom || [], deleted: j.deleted || [] };
   } catch (e) {
     return null;
   }
@@ -57,7 +59,7 @@ export async function loadCachedContent(): Promise<Content | null> {
     if (!raw) return null;
     const j = JSON.parse(raw);
     if (!j || typeof j !== 'object') return null;
-    return { edits: j.edits || {}, custom: j.custom || [] };
+    return { edits: j.edits || {}, custom: j.custom || [], deleted: j.deleted || [] };
   } catch (e) {
     return null;
   }
@@ -74,16 +76,17 @@ export async function cacheContent(c: Content): Promise<void> {
 
 /// Ladkiyon ki kahaniyan: app ki base kahaniyan + content.json ke badlav + content.json ki nayi kahaniyan.
 function girlsList(content: Content): Story[] {
-  const out: Story[] = BASE_STORIES.map(
+  const del = content.deleted || [];
+  const out: Story[] = BASE_STORIES.filter((b) => !del.includes(b.id)).map(
     (b) => ({ ...b, ...(content.edits[b.id] || {}) }) as Story,
   );
-  return out.concat(customList(content.custom));
+  return out.concat(customList(content.custom, del));
 }
 
 /// Nayi kahaniyan (custom list) ko BLANK defaults ke saath, id se unique karke.
-function customList(list: Story[] | undefined): Story[] {
+function customList(list: Story[] | undefined, del: string[] = []): Story[] {
   const map = new Map<string, Story>();
-  (list || []).forEach((s) => {
+  (list || []).filter((s) => !del.includes(s.id)).forEach((s) => {
     map.set(s.id, { ...BLANK, ...s } as Story);
   });
   return Array.from(map.values());
@@ -98,8 +101,9 @@ export function mergeStories(
   boys: Content | null = null,
   gender: Gender | '' = '',
 ): Story[] {
+  const del = [...(content.deleted || []), ...((boys && boys.deleted) || [])];
   if (gender === 'female' && boys && (boys.custom || []).length > 0) {
-    return customList(boys.custom);
+    return customList(boys.custom, del);
   }
   return girlsList(content);
 }
