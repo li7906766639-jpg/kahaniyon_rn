@@ -46,6 +46,13 @@ if [ -f content.json ]; then
   echo "content.json website me jod di gayi"
 fi
 
+# Ladkon ke characters (connect/boys.json) bhi website me jao
+if [ -f connect/boys.json ]; then
+  mkdir -p appgen/public/connect
+  cp connect/boys.json appgen/public/connect/boys.json
+  echo "connect/boys.json website me jod di gayi"
+fi
+
 # Entry file: hamari App.tsx ko hi chalao
 cat > appgen/index.ts <<'TS'
 import { registerRootComponent } from 'expo';
