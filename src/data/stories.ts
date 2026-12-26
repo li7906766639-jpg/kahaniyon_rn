@@ -3,8 +3,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CONFIG } from '../config';
 import type { Story } from '../types';
 import { BASE_STORIES } from './baseStories';
+import type { Gender } from './profile';
 
-/// Creator (content.json) se aane wala badlav.
+/// Creator (content.json / connect/boys.json) se aane wala badlav.
 export type Content = {
   edits: Record<string, Partial<Story>>;
   custom: Story[];
@@ -29,11 +30,11 @@ export const BLANK = {
   createdAt: 0,
 };
 
-/// Apni website se content.json laata hai (jaise index.html laati hai).
+/// Apni website se koi bhi content file laata hai (jaise content.json ya connect/boys.json).
 /// Net na chale ya file na mile to null (taaki purana saved content na mite).
-export async function loadContent(): Promise<Content | null> {
+export async function loadContent(file: string = 'content.json'): Promise<Content | null> {
   try {
-    const url = CONFIG.siteUrl + 'content.json?t=' + Date.now();
+    const url = CONFIG.siteUrl + file + '?t=' + Date.now();
     const r = await fetch(url);
     if (!r.ok) return null;
     const j = await r.json();
@@ -43,6 +44,9 @@ export async function loadContent(): Promise<Content | null> {
     return null;
   }
 }
+
+/// Ladkon ke characters: connect/boys.json (sirf ladki users ko dikhenge)
+export const loadBoysContent = (): Promise<Content | null> => loadContent('connect/boys.json');
 
 const CKEY = 'kc.content.v1';
 
@@ -68,16 +72,36 @@ export async function cacheContent(c: Content): Promise<void> {
   }
 }
 
-/// index.html ke allStories() jaisa: app ki kahaniyan + creator ke badlav + nayi kahaniyan.
-export function mergeStories(content: Content): Story[] {
+/// Ladkiyon ki kahaniyan: app ki base kahaniyan + content.json ke badlav + content.json ki nayi kahaniyan.
+function girlsList(content: Content): Story[] {
   const out: Story[] = BASE_STORIES.map(
     (b) => ({ ...b, ...(content.edits[b.id] || {}) }) as Story,
   );
+  return out.concat(customList(content.custom));
+}
+
+/// Nayi kahaniyan (custom list) ko BLANK defaults ke saath, id se unique karke.
+function customList(list: Story[] | undefined): Story[] {
   const map = new Map<string, Story>();
-  (content.custom || []).forEach((s) => {
+  (list || []).forEach((s) => {
     map.set(s.id, { ...BLANK, ...s } as Story);
   });
-  return out.concat(Array.from(map.values()));
+  return Array.from(map.values());
+}
+
+/// Home par kaunsi kahaniyan dikhengi:
+/// - Ladki user: agar connect/boys.json mein characters hain to sirf wahi (ladkon ke characters).
+///   Khaali ho to content.json wali (ladkiyon ki) kahaniyan.
+/// - Ladka user: hamesha content.json wali (ladkiyon ki) kahaniyan.
+export function mergeStories(
+  content: Content,
+  boys: Content | null = null,
+  gender: Gender | '' = '',
+): Story[] {
+  if (gender === 'female' && boys && (boys.custom || []).length > 0) {
+    return customList(boys.custom);
+  }
+  return girlsList(content);
 }
 
 export type Genre = { id: string; label: string; alias: string[] };
