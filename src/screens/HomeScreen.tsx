@@ -50,6 +50,8 @@ type Props = {
 
 const PAD = 20;
 const HERO_GAP = 14;
+/// Hero card par sirf sabse naye itne characters dikhenge. Purane delete nahi honge, bas hero se hat jayenge.
+const HERO_LIMIT = 10;
 
 function SecHead({
   title,
@@ -87,6 +89,8 @@ export function HomeScreen(p: Props) {
 
   const byNew = useMemo(() => sortNew(L), [L]);
   const byPop = useMemo(() => sortPop(L, p.pop), [L, p.pop]);
+  // Hero card: sirf naye HERO_LIMIT characters
+  const heroList = useMemo(() => byNew.slice(0, HERO_LIMIT), [byNew]);
   const hasChat = useMemo(
     () => new Set(p.continueList.map((s) => s.id)),
     [p.continueList],
@@ -95,7 +99,7 @@ export function HomeScreen(p: Props) {
 
   // Hero auto-scroll: sirf Home tab par chalega
   const hero = useHeroAutoScroll({
-    count: byNew.length,
+    count: heroList.length,
     step: heroStep,
     enabled: tab === 'foryou',
   });
@@ -121,7 +125,7 @@ export function HomeScreen(p: Props) {
           scrollEventThrottle={16}
           contentContainerStyle={{ paddingHorizontal: PAD, gap: HERO_GAP }}
         >
-          {byNew.map((s) => (
+          {heroList.map((s) => (
             <HeroSlide
               key={s.id}
               story={s}
@@ -132,7 +136,7 @@ export function HomeScreen(p: Props) {
             />
           ))}
         </ScrollView>
-        <HeroDots count={byNew.length} active={hero.index} />
+        <HeroDots count={heroList.length} active={hero.index} />
 
         <View style={styles.pad}>
           <SecHead title="Chat jaari rakho" link="Sab dekho" onLink={p.onChats} />
