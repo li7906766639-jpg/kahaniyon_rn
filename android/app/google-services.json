@@ -22,6 +22,14 @@
           }
         },
         {
+          "client_id": "446730453971-mep29qj9tm6amcm773eem4kjpvupt655.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.kahaniyon.kahaniyon_app",
+            "certificate_hash": "5e8f16062ea3cd2c4a0d547876baa6f38cabf625"
+          }
+        },
+        {
           "client_id": "446730453971-t505ajjv7cem8v4m8tgk33gqitbglh9l.apps.googleusercontent.com",
           "client_type": 3
         }
