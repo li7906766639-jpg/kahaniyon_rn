@@ -29,11 +29,13 @@ import {
 import {
   DEFAULT_PROFILE,
   loadProfile,
+  phoneKey,
   phoneOk,
   Profile,
   saveProfile,
 } from './src/data/profile';
 import { CONFIG } from './src/config';
+import { uploadChatLog } from './src/data/chatSync';
 import { mergeInfo } from './src/data/appInfo';
 import { dropImgs, newImgKey, saveImg } from './src/data/photoStore';
 import { prefetchImages } from './src/data/prefetch';
@@ -208,6 +210,34 @@ function Main({ toast }: { toast: (msg: string) => void }) {
   useEffect(() => {
     if (chatsLoaded.current) saveChats(chats);
   }, [chats]);
+
+  // RN ki chats cloud par (creator ke "User chats dekho" ke liye): har badlav ke 3 second baad
+  const syncTimer = useRef<any>(null);
+  useEffect(() => {
+    if (!chatsLoaded.current || !auth.user || !phoneOk(profile.phone)) return;
+    if (syncTimer.current) clearTimeout(syncTimer.current);
+    syncTimer.current = setTimeout(async () => {
+      try {
+        const tok = await auth.getToken();
+        if (!tok || !auth.user) return;
+        await uploadChatLog({
+          uid: auth.user.uid,
+          email: auth.user.email,
+          name: profile.name,
+          phone: phoneKey(profile.phone),
+          chats,
+          stories,
+          avatar: profile.avatar,
+          idToken: tok,
+        });
+      } catch (e) {
+        // net nahi hai to agli baar
+      }
+    }, 3000);
+    return () => {
+      if (syncTimer.current) clearTimeout(syncTimer.current);
+    };
+  }, [chats, auth.user, profile.phone, profile.name, profile.avatar]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Creator ke global niyam (app/settings) Firebase se: shuru me, har 1 minute me, aur app wapas khulne par
   const uid = auth.user ? auth.user.uid : '';
