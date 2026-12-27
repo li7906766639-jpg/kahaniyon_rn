@@ -227,6 +227,9 @@ export function ChatScreen({
   const opening = (story.opening || '').replace(/\{user\}/g, userName);
   const has = text.trim().length > 0;
   const picW = Math.round((W - 32) * 0.72);
+  // Pehle message ki photo (creator ka "Pehle message ki photo") bubble ke andar, bubble ki chaudai ke hisaab se
+  const openW = Math.round((W - 32) * 0.88) - 32;
+  const openH = Math.round(openW * 1.25);
 
   // ---- Keyboard: message box hamesha keyboard ke theek upar rahe (har phone par) ----
   const ins = useSafeAreaInsets();
@@ -269,7 +272,7 @@ export function ChatScreen({
       toast('Copy nahi ho paya');
     }
   };
-  // Creator ke chuné hue rang (sahi #rrggbb ho tabhi), nahi to app ke apne rang
+  // Creator ke chune hue rang (sahi #rrggbb ho tabhi), nahi to app ke apne rang
   const hex = (v?: string): string => (/^#[0-9a-f]{6}$/i.test(String(v || '')) ? String(v) : '');
   const aiBg = hex(look && look.ai) || c.ai;
   const aiTx = hex(look && look.aiText) || c.aiText;
@@ -410,14 +413,27 @@ export function ChatScreen({
       >
         <Text style={[styles.pw, { color: c.muted }]}>Powered by AI</Text>
         <AboutCard story={story} innerWidth={W - 32 - 28} />
-        {opening.trim() ? (
+        {opening.trim() || story.openImage ? (
           <View style={styles.row}>
             <Pressable onLongPress={() => setCopyText(opening)} delayLongPress={350} style={[styles.bub, styles.bubA, { backgroundColor: aiBg }]}>
-              <RichText
-                text={opening}
-                style={[styles.bubT, bubFont, { color: aiTx }]}
-                emStyle={{ color: emC }}
-              />
+              {story.openImage ? (
+                <View style={{ marginBottom: opening.trim() ? 10 : 0 }}>
+                  <ExpoImage
+                    source={{ uri: story.openImage }}
+                    cachePolicy="memory-disk"
+                    contentFit="cover"
+                    transition={150}
+                    style={{ width: openW, height: openH, borderRadius: 14, backgroundColor: c.surface2 }}
+                  />
+                </View>
+              ) : null}
+              {opening.trim() ? (
+                <RichText
+                  text={opening}
+                  style={[styles.bubT, bubFont, { color: aiTx }]}
+                  emStyle={{ color: emC }}
+                />
+              ) : null}
             </Pressable>
           </View>
         ) : null}
