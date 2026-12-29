@@ -49,6 +49,8 @@ type Props = {
 };
 
 const PAD = 20;
+/// Story = jiske genre me 'Story' likha ho (creator me genre: Story, Romance, Drama)
+const isStory = (s: Story) => /\bstory\b/i.test(s.genre || '');
 const HERO_GAP = 14;
 /// Hero card par sirf sabse naye itne characters dikhenge. Purane delete nahi honge, bas hero se hat jayenge.
 const HERO_LIMIT = 10;
@@ -255,6 +257,30 @@ export function HomeScreen(p: Props) {
           <Text style={[styles.empty0, { color: c.muted }]}>
             Is genre me abhi koi kahani nahi hai. Character banate waqt genre me "
             {g ? g.label : ''}" likho to wo yahan dikhegi.
+          </Text>
+        )}
+      </View>
+    );
+  } else if (tab === 'story') {
+    const list = L.filter(isStory);
+    body = (
+      <View style={styles.pad}>
+        {list.length ? (
+          <View style={styles.grid}>
+            {list.map((s) => (
+              <PosterCard
+                key={s.id}
+                story={s}
+                pop={popOf(s.id)}
+                width={gridW}
+                height={Math.round((gridW * 4) / 3)}
+                onOpen={p.onOpen}
+              />
+            ))}
+          </View>
+        ) : (
+          <Text style={[styles.empty0, { color: c.muted }]}>
+            Abhi koi story nahi hai. Creator me genre me "Story" likho to wo yahan dikhegi.
           </Text>
         )}
       </View>
