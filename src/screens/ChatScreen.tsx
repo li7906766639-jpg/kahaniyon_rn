@@ -529,7 +529,7 @@ export function ChatScreen({
         )}
         {busy ? (
           <View style={[styles.row, isStoryChat && { justifyContent: 'center' }]}>
-            <View style={[styles.bub, styles.bubTyping, isStoryChat && { alignSelf: 'center' }, { backgroundColor: aiBg }]}>
+            <View style={styles.typingWrap}>
               <TypingDots color={c.muted} />
               {retrying ? (
                 <Text style={{ color: c.muted, fontSize: 13, marginTop: 4 }}>
@@ -788,6 +788,7 @@ const styles = StyleSheet.create({
   },
   priceT: { fontSize: 18 },
   row: { flexDirection: 'row' },
+  typingWrap: { paddingVertical: 6, paddingHorizontal: 4 },
   rowU: { justifyContent: 'flex-end' },
   bub: { paddingVertical: 14, paddingHorizontal: 16, borderRadius: 20 },
   bubA: { maxWidth: '88%', borderBottomLeftRadius: 8 },
