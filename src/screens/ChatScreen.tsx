@@ -282,6 +282,8 @@ export function ChatScreen({
   const fsz = look && look.font && look.font >= 12 && look.font <= 26 ? Math.round(look.font) : 17;
   const bubFont = { fontSize: fsz, lineHeight: Math.round(fsz * 1.53) };
   const canSend = has && !busy;
+  // Story (roleplay nahi) me 'typing' ke teen dot beech me dikhte hain
+  const isStoryChat = /\bstory\b/i.test(story.genre || '');
 
   // Kabhi bhi chat chhupi na reh jaye (zaroori nahi, bas safety)
   useEffect(() => {
@@ -388,7 +390,7 @@ export function ChatScreen({
             {story.title}
           </Text>
           <Text numberOfLines={1} style={[styles.whoS, { color: c.muted }]}>
-            {`Roleplay · ${story.hero}`}
+            {`${/\bstory\b/i.test(story.genre || '') ? 'Story' : 'Roleplay'} · ${story.hero}`}
           </Text>
         </View>
         <Pressable
@@ -526,8 +528,8 @@ export function ChatScreen({
           ),
         )}
         {busy ? (
-          <View style={styles.row}>
-            <View style={[styles.bub, styles.bubTyping, { backgroundColor: aiBg }]}>
+          <View style={[styles.row, isStoryChat && { justifyContent: 'center' }]}>
+            <View style={[styles.bub, styles.bubTyping, isStoryChat && { alignSelf: 'center' }, { backgroundColor: aiBg }]}>
               <TypingDots color={c.muted} />
               {retrying ? (
                 <Text style={{ color: c.muted, fontSize: 13, marginTop: 4 }}>
