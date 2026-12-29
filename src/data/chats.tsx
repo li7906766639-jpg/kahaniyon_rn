@@ -60,7 +60,7 @@ export function continueList(stories: Story[], chats: ChatMap): Story[] {
     .sort((a, b) => (chats[b.id].updated || 0) - (chats[a.id].updated || 0));
 }
 
-/// Chats list ke liye: sabse purani pehle, sabse nayi aakhir me (index.html jaisa).
+/// Chats list ke liye: jis chat me sabse aakhri baat hui, wo sabse UPAR (sabse nayi pehle).
 export function chatRows(stories: Story[], chats: ChatMap, q: string): Story[] {
   const t = q.trim().toLowerCase();
   return continueList(stories, chats)
@@ -69,7 +69,7 @@ export function chatRows(stories: Story[], chats: ChatMap, q: string): Story[] {
       const last = lastMsgOf(chats[s.id]);
       return (s.title + ' ' + (last ? last.t : '')).toLowerCase().includes(t);
     })
-    .sort((a, b) => (chats[a.id].updated || 0) - (chats[b.id].updated || 0));
+    .sort((a, b) => (chats[b.id].updated || 0) - (chats[a.id].updated || 0));
 }
 
 export function fmtChatDate(ts: number, now: Date = new Date()): string {
