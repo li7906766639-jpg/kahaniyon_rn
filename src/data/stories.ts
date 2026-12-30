@@ -50,6 +50,30 @@ export async function loadContent(file: string = 'content.json'): Promise<Conten
 /// Ladkon ke characters: connect/boys.json (sirf ladki users ko dikhenge)
 export const loadBoysContent = (): Promise<Content | null> => loadContent('connect/boys.json');
 
+const BKEY = 'kc.boys.v1';
+
+/// Ladkon ka pichhla content phone se turant padho (app khulte hi dikh jaye).
+export async function loadCachedBoys(): Promise<Content | null> {
+  try {
+    const raw = await AsyncStorage.getItem(BKEY);
+    if (!raw) return null;
+    const j = JSON.parse(raw);
+    if (!j || typeof j !== 'object') return null;
+    return { edits: {}, custom: j.custom || [], deleted: j.deleted || [] };
+  } catch (e) {
+    return null;
+  }
+}
+
+/// Naya ladka content phone me save karo.
+export async function cacheBoys(c: Content): Promise<void> {
+  try {
+    await AsyncStorage.setItem(BKEY, JSON.stringify({ custom: c.custom || [], deleted: c.deleted || [] }));
+  } catch (e) {
+    // jagah kam ho to ignore
+  }
+}
+
 const CKEY = 'kc.content.v1';
 
 /// Pichhli baar ka content phone se turant padho (app kholte hi kahaniyan dikh jayein).
