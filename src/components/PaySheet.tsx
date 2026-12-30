@@ -1,5 +1,17 @@
-import React, { useEffect, useState } from 'react';
-import { Linking, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  KeyboardAvoidingView,
+  Linking,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import type { AppInfo } from '../data/appInfo';
@@ -9,7 +21,7 @@ import { submitPayment } from '../data/payments';
 import type { Profile } from '../data/profile';
 import { useColors } from '../theme';
 import { QrCode } from './QrCode';
-import { Sheet, SheetButton } from './Sheet';
+import { SheetButton } from './Sheet';
 
 type Props = {
   pack: Pack | null;
@@ -26,6 +38,49 @@ type Props = {
 
 const RED = '#ff6b5e';
 
+/// Apni hi sheet: keyboard khulne par ye poori sheet upar uthti hai, taaki UTR wala box chhupe nahi.
+function PaySheetShell({
+  visible,
+  title,
+  onClose,
+  children,
+}: {
+  visible: boolean;
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  const c = useColors();
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView
+        style={styles.backdrop}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <View style={[styles.panel, { backgroundColor: c.bg, borderColor: c.line }]}>
+          <View style={styles.grab} />
+          <View style={styles.head}>
+            <Text style={[styles.title, { color: c.text }]} numberOfLines={2}>
+              {title}
+            </Text>
+            <Pressable accessibilityLabel="Band karo" onPress={onClose} style={styles.x}>
+              <Ionicons name="close" size={24} color={c.muted} />
+            </Pressable>
+          </View>
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.body}
+          >
+            {children}
+          </ScrollView>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
 /// UPI se payment: QR, UPI app ka button, UTR likhne ki jagah.
 /// Saare sandesh (galti ya safalta) sheet ke andar hi dikhte hain, kyunki toast sheet ke peeche chhup jata hai.
 export function PaySheet({ pack, info, user, profile, buyFrom, getToken, onClose, onHome, toast }: Props) {
@@ -37,6 +92,7 @@ export function PaySheet({ pack, info, user, profile, buyFrom, getToken, onClose
   // Request chali gayi to ye bhar jata hai aur "Request bhej di gayi" wala roop dikhta hai
   const [sentUtr, setSentUtr] = useState('');
   const [sentPack, setSentPack] = useState<Pack | null>(null);
+  const scroller = useRef<ScrollView>(null);
   const upi = String(info.upiId || '').trim();
 
   // Sheet band hone par sab saaf, taaki agli baar naya shuru ho
@@ -50,7 +106,7 @@ export function PaySheet({ pack, info, user, profile, buyFrom, getToken, onClose
     }
   }, [pack]);
 
-  if (!pack) return <Sheet visible={false} onClose={onClose} title="" />;
+  if (!pack) return null;
   const pk: Pack = pack;
   const title = fmtC(pk.coins) + ' Coins \u2014 \u20B9' + pk.price;
 
@@ -80,12 +136,10 @@ export function PaySheet({ pack, info, user, profile, buyFrom, getToken, onClose
       : '';
     const hasContact = !!(waUrl || mailUrl);
     return (
-      <Sheet
-        visible
-        onClose={goHome}
-        title="Request bhej di gayi"
-        text="Aapke paise check hone ke baad coins mil jayenge. Jaldi coins lene ke liye sampark karo."
-      >
+      <PaySheetShell visible title="Request bhej di gayi" onClose={goHome}>
+        <Text style={[styles.hint, { color: c.muted }]}>
+          Aapke paise check hone ke baad coins mil jayenge. Jaldi coins lene ke liye sampark karo.
+        </Text>
         <View style={styles.okRow}>
           <Ionicons name="checkmark-circle" size={56} color="#22c55e" />
         </View>
@@ -110,20 +164,16 @@ export function PaySheet({ pack, info, user, profile, buyFrom, getToken, onClose
           />
         ) : null}
         <SheetButton label="Home par jao" kind={hasContact ? 'ghost' : 'primary'} onPress={goHome} />
-      </Sheet>
+      </PaySheetShell>
     );
   }
 
   if (!upi) {
     return (
-      <Sheet
-        visible
-        onClose={onClose}
-        title={title}
-        text="Payment abhi chalu nahi hai. Thodi der baad dobara aana."
-      >
+      <PaySheetShell visible title={title} onClose={onClose}>
+        <Text style={[styles.hint, { color: c.muted }]}>Payment abhi chalu nahi hai. Thodi der baad dobara aana.</Text>
         <SheetButton label="Theek hai" kind="ghost" onPress={onClose} />
-      </Sheet>
+      </PaySheetShell>
     );
   }
 
@@ -158,8 +208,8 @@ export function PaySheet({ pack, info, user, profile, buyFrom, getToken, onClose
   };
 
   return (
-    <Sheet visible onClose={onClose} title={title}>
-      <View style={[styles.qr, { width: qr + 24, height: qr + 24 }]}>
+    <PaySheetShell visible title={title} onClose={onClose}>
+      <View style={[styles.qrBox, { width: qr + 24, height: qr + 24 }]}>
         <QrCode text={link} size={qr} />
       </View>
       <SheetButton
@@ -181,6 +231,7 @@ export function PaySheet({ pack, info, user, profile, buyFrom, getToken, onClose
           setUtr(t);
           if (err) setErr('');
         }}
+        onFocus={() => setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 250)}
         placeholder="jaise 412345678901"
         placeholderTextColor={c.muted}
         autoCapitalize="characters"
@@ -195,12 +246,28 @@ export function PaySheet({ pack, info, user, profile, buyFrom, getToken, onClose
         onPress={send}
       />
       <SheetButton label="Band karo" kind="ghost" disabled={sending} onPress={onClose} />
-    </Sheet>
+    </PaySheetShell>
   );
 }
 
 const styles = StyleSheet.create({
-  qr: {
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
+  panel: {
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    paddingTop: 10,
+    paddingHorizontal: 20,
+    paddingBottom: 24,
+    maxHeight: '92%',
+  },
+  grab: { alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: '#3a3a44', marginBottom: 10 },
+  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  title: { flex: 1, fontSize: 22, fontWeight: '700', paddingRight: 8 },
+  x: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  body: { paddingBottom: 12 },
+  qrBox: {
     alignSelf: 'center',
     backgroundColor: '#fff',
     borderRadius: 16,
@@ -220,5 +287,5 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   err: { fontSize: 14.5, lineHeight: 21, marginTop: 8, marginBottom: 2 },
-  okRow: { alignItems: 'center', marginBottom: 8 },
+  okRow: { alignItems: 'center', marginBottom: 8, marginTop: 10 },
 });
