@@ -48,7 +48,9 @@ import {
   Content,
   cacheContent,
   EMPTY_CONTENT,
+  cacheBoys,
   loadBoysContent,
+  loadCachedBoys,
   loadCachedContent,
   loadContent,
   mergeStories,
@@ -117,6 +119,8 @@ function Main({ toast }: { toast: (msg: string) => void }) {
     if (startOnline.current) setStage(from === 'splash' ? 'loading' : 'done');
     else setStage(from === 'loading' ? 'splash' : 'done');
   }, []);
+  // Net na ho to pehle loading screen, 40 second baad seedha Offline screen
+  const [offlineLong, setOfflineLong] = useState(false);
   const [imgBusy, setImgBusy] = useState<string | null>(null);
   const imgBusyRef = useRef<string | null>(null);
 
@@ -164,6 +168,7 @@ function Main({ toast }: { toast: (msg: string) => void }) {
   infoRef.current = info;
 
   const netContent = useRef(false);
+  const netBoys = useRef(false);
   const applyContent = useCallback((c: Content) => {
     netContent.current = true;
     setContent(c);
@@ -176,7 +181,11 @@ function Main({ toast }: { toast: (msg: string) => void }) {
     if (c) applyContent(c);
     else toast('Naya content nahi aa paya. Internet check karo.');
     const b = await loadBoysContent();
-    if (b) setBoys(b);
+    if (b) {
+      netBoys.current = true;
+      setBoys(b);
+      cacheBoys(b);
+    }
     setRefreshing(false);
   }, [applyContent, toast]);
 
@@ -188,8 +197,16 @@ function Main({ toast }: { toast: (msg: string) => void }) {
     loadContent().then((c) => {
       if (c) applyContent(c);
     });
+    // Ladke ke characters: pehle phone ka saved content (turant), phir net se naya
+    loadCachedBoys().then((b) => {
+      if (b && !netBoys.current) setBoys(b);
+    });
     loadBoysContent().then((b) => {
-      if (b) setBoys(b);
+      if (b) {
+        netBoys.current = true;
+        setBoys(b);
+        cacheBoys(b);
+      }
     });
     loadProfile().then((p) => {
       setProfile(p);
@@ -290,6 +307,14 @@ function Main({ toast }: { toast: (msg: string) => void }) {
       setStage('loading');
     }
   }, [stage, net.known, net.online]);
+  useEffect(() => {
+    if (online) {
+      setOfflineLong(false);
+      return;
+    }
+    const t = setTimeout(() => setOfflineLong(true), 40000);
+    return () => clearTimeout(t);
+  }, [online]);
   // Splash photo na ho to wo kadam chhod do
   useEffect(() => {
     if (stage === 'splash' && splash === null) nextStage('splash');
@@ -917,7 +942,7 @@ function Main({ toast }: { toast: (msg: string) => void }) {
         />
       ) : null}
       {/* Loading screen: splash ke neeche bhi rehti hai (jab net hai), taaki splash gayab hote hi seedha loading dikhe, Home ki jhalak nahi */}
-      {stage === 'loading' || (stage === 'splash' && startOnline.current) ? (
+      {(!online && !offlineLong) || stage === 'loading' || (stage === 'splash' && startOnline.current) ? (
         <View style={[FILL, { backgroundColor: '#0d0d0d', zIndex: 8500, elevation: 8500, paddingTop: ins.top }]}>
           <SkeletonScreen />
         </View>
@@ -931,7 +956,7 @@ function Main({ toast }: { toast: (msg: string) => void }) {
           onDone={() => nextStage('splash')}
         />
       ) : null}
-      {!online ? <OfflineScreen /> : null}
+      {!online && offlineLong ? <OfflineScreen /> : null}
     </View>
   );
 }
