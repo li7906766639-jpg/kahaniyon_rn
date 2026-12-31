@@ -85,6 +85,8 @@ export function ChatMenu({ open, onClose, story, busy, actions, toast }: Props) 
   // Replay ya Delete ke "haan" ke baad thodi der gol-gol ghumne wala, phir kaam
   const [working, setWorking] = useState<null | 'restart' | 'delete'>(null);
   const price = story.price > 0 ? story.price : 0;
+  // Play Guide: creator ka likha guide pehle. Na ho to purana text (about, premise, sub).
+  const guideText = story.guide || story.about || story.premise || story.sub || '';
 
   const pick = (w: Which) => {
     onClose();
@@ -162,14 +164,12 @@ export function ChatMenu({ open, onClose, story, busy, actions, toast }: Props) 
         </>
       ) : null}
 
-      <Sheet
-        visible={which === 'guide'}
-        onClose={close}
-        title="Play Guide"
-        text={story.about || story.premise || story.sub || ''}
-      >
+      <Sheet visible={which === 'guide'} onClose={close} title="Play Guide">
         <View style={[styles.notice, { backgroundColor: c.surface2, borderColor: c.line }]}>
-          <Text style={[styles.noticeT, { color: c.text }]}>
+          <Text style={[styles.guideT, { color: c.text }]}>{guideText}</Text>
+        </View>
+        <View style={[styles.notice, { backgroundColor: c.surface2, borderColor: c.line }]}>
+          <Text style={[styles.noticeT, { color: c.muted }]}>
             Apna message likh kar bhejo aur kahani aage badhao. Jawab ke liye har baar 10 coins lagte hain. Kahani shuru se khelni ho to menu me Replay dabao.
           </Text>
         </View>
@@ -279,8 +279,9 @@ const styles = StyleSheet.create({
   ic: { width: 24, alignItems: 'center', justifyContent: 'center' },
   rowT: { fontSize: 16.5 },
   div: { height: 1, marginVertical: 4 },
-  notice: { borderWidth: 1, borderRadius: 14, padding: 14, marginBottom: 6 },
-  noticeT: { fontSize: 14.5, lineHeight: 21 },
+  notice: { borderWidth: 1, borderRadius: 14, padding: 14, marginBottom: 10 },
+  guideT: { fontSize: 16, lineHeight: 24 },
+  noticeT: { fontSize: 13.5, lineHeight: 20 },
   label: { fontSize: 13, marginBottom: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { paddingVertical: 9, paddingHorizontal: 14, borderRadius: 99 },
