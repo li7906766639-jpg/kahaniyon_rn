@@ -225,6 +225,9 @@ export function ChatScreen({
   const lastRaw = chat && chat.messages.length ? chat.messages[chat.messages.length - 1] : null;
   const stalled = !busy && !error && !!lastRaw && lastRaw.r === 'u';
   const opening = (story.opening || '').replace(/\{user\}/g, userName);
+  // Play Guide ka dashed box: sirf tab tak, jab tak user ne is chat me pehla message nahi bheja (Replay ke baad phir dikhega)
+  const userStarted = messages.some((m) => m.r === 'u');
+  const showGuide = !userStarted && !!story.guide && story.guide.trim().length > 0;
   const has = text.trim().length > 0;
   const picW = Math.round((W - 32) * 0.72);
   // Pehle message ki photo (creator ka "Pehle message ki photo") bubble ke andar, bubble ki chaudai ke hisaab se
@@ -437,6 +440,15 @@ export function ChatScreen({
                 />
               ) : null}
             </Pressable>
+          </View>
+        ) : null}
+        {showGuide ? (
+          <View style={styles.guideBox}>
+            <View style={styles.guideHead}>
+              <Ionicons name="book-outline" size={18} color="#f59e0b" />
+              <Text style={styles.guideTitle}>Play Guide</Text>
+            </View>
+            <Text style={[styles.guideT, { color: c.text }]}>{story.guide}</Text>
           </View>
         ) : null}
         {messages.map((m) =>
@@ -789,6 +801,17 @@ const styles = StyleSheet.create({
   priceT: { fontSize: 18 },
   row: { flexDirection: 'row' },
   typingWrap: { paddingVertical: 6, paddingHorizontal: 4 },
+  guideBox: {
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: '#e08a2e',
+    borderRadius: 16,
+    padding: 14,
+    marginTop: 4,
+  },
+  guideHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  guideTitle: { fontSize: 16, fontWeight: '700', color: '#f59e0b' },
+  guideT: { fontSize: 15, lineHeight: 22 },
   rowU: { justifyContent: 'flex-end' },
   bub: { paddingVertical: 14, paddingHorizontal: 16, borderRadius: 20 },
   bubA: { maxWidth: '88%', borderBottomLeftRadius: 8 },
