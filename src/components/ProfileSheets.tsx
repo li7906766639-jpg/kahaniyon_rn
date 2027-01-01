@@ -1,8 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Image,
+  KeyboardAvoidingView,
   Linking,
+  Modal,
+  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -27,6 +31,51 @@ const dm = (ts: number): string => {
   const d = new Date(ts);
   return d.getDate() + ' ' + MN[d.getMonth()];
 };
+
+/// Profile Details wali sheet: keyboard khulne par ye poori sheet upar uthti hai, taaki input chhupe nahi.
+function DetailsShell({
+  visible,
+  title,
+  onClose,
+  children,
+}: {
+  visible: boolean;
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  const c = useColors();
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView
+        style={styles.backdrop}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <View style={[styles.panel, { backgroundColor: c.bg, borderColor: c.line }]}>
+          <View style={styles.grab} />
+          <View style={styles.head}>
+            <Text style={[styles.title, { color: c.text }]} numberOfLines={2}>
+              {title}
+            </Text>
+            <Pressable accessibilityLabel="Band karo" onPress={onClose} style={styles.x}>
+              <Ionicons name="close" size={24} color={c.muted} />
+            </Pressable>
+          </View>
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.body}
+          >
+            {children}
+          </ScrollView>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+const RED = '#ff6b5e';
 
 /// Terms / Privacy / Refund. Hindi aur English dono (agar English hai).
 export function LegalSheet({
@@ -80,6 +129,7 @@ export function ProfileSheets(p: Props) {
   const [phone, setPhone] = useState('');
   const [avatar, setAvatar] = useState('');
   const [faqOpen, setFaqOpen] = useState(-1);
+  const scroller = useRef<ScrollView>(null);
 
   useEffect(() => {
     if (p.which === 'details') {
@@ -124,7 +174,7 @@ export function ProfileSheets(p: Props) {
 
   return (
     <>
-      <Sheet visible={p.which === 'details'} onClose={p.onClose} title="Profile Details">
+      <DetailsShell visible={p.which === 'details'} title="Profile Details" onClose={p.onClose}>
         <View style={styles.avRow}>
           <View style={[styles.av, { borderColor: c.gold, backgroundColor: c.surface2 }]}>
             {avatar ? (
@@ -147,6 +197,7 @@ export function ProfileSheets(p: Props) {
         <TextInput
           value={name}
           onChangeText={setName}
+          onFocus={() => setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 250)}
           placeholder="Aapka naam (kahani me yahi naam)"
           placeholderTextColor={c.muted}
           style={field}
@@ -154,6 +205,7 @@ export function ProfileSheets(p: Props) {
         <TextInput
           value={phone}
           onChangeText={setPhone}
+          onFocus={() => setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 250)}
           placeholder="Phone number (10 ank)"
           placeholderTextColor={c.muted}
           keyboardType="phone-pad"
@@ -161,7 +213,7 @@ export function ProfileSheets(p: Props) {
         />
         <SheetButton label="Save karo" onPress={save} />
         <SheetButton label="Band karo" kind="ghost" onPress={p.onClose} />
-      </Sheet>
+      </DetailsShell>
 
       <Sheet visible={p.which === 'history'} onClose={p.onClose} title="Message History">
         {list.length ? (
@@ -258,6 +310,22 @@ export function ProfileSheets(p: Props) {
 }
 
 const styles = StyleSheet.create({
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
+  panel: {
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    paddingTop: 10,
+    paddingHorizontal: 20,
+    paddingBottom: 24,
+    maxHeight: '92%',
+  },
+  grab: { alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: '#3a3a44', marginBottom: 10 },
+  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  title: { flex: 1, fontSize: 22, fontWeight: '700', paddingRight: 8 },
+  x: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  body: { paddingBottom: 12 },
   legal: { fontSize: 14.5, lineHeight: 22, marginVertical: 10 },
   avRow: { flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 16 },
   av: {
