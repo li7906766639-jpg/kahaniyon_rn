@@ -588,7 +588,7 @@ export function ChatScreen({
       </View>
 
       {/* neeche ka message box */}
-      <View style={[styles.composer, { backgroundColor: c.bg, paddingBottom: kbPad > 0 ? 8 : 10 + ins.bottom }]}>
+      <View style={[styles.composer, { backgroundColor: 'transparent', paddingBottom: kbPad > 0 ? 8 : 10 + ins.bottom }]}>
         {tray ? (
           <ScrollView
             horizontal
@@ -670,13 +670,13 @@ export function ChatScreen({
             disabled={!canSend}
             style={[
               styles.round,
-              { backgroundColor: canSend ? c.red : c.surface2 },
+              { backgroundColor: c.surface2 },
             ]}
           >
             <Ionicons
               name={has ? 'send' : 'mic'}
               size={22}
-              color={canSend ? '#fff' : c.muted}
+              color={canSend ? c.text : c.muted}
             />
           </Pressable>
         </View>
