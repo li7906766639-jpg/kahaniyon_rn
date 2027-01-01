@@ -6,6 +6,24 @@
 /* gemini ke liye itne purane message history me bhejte hain */
 export const MEM_KEEP = 100;
 
+/* Character aur user ka ling (gender) pakka: har reply me yahi use ho */
+export function genderLine(s){
+  const me = s.gender === 'ladki' ? 'LADKI (stri)' : s.gender === 'ladka' ? 'LADKA (purush)' : 'wahi jo naam aur description se lagta hai';
+  const user = s.gender === 'ladki' ? 'LADKA (purush)' : s.gender === 'ladka' ? 'LADKI (stri)' : 'character ke ulta';
+  return 'Tumhara gender: ' + me + '. User ka gender: ' + user + '. Har reply mein apne liye aur user ke liye wahi ling use karo, kabhi ulta mat bolo, chahe kahani kitni bhi lambi ho.';
+}
+
+/* Jab narration (*...*) ek paragraph me khule aur agle paragraph me band ho, to dono ko ek hi paragraph banao */
+export function joinOpenNarration(paras){
+  const out = [];
+  paras.forEach(p => {
+    const last = out.length - 1;
+    if(last >= 0 && ((out[last].match(/\*/g) || []).length % 2 === 1)) out[last] = out[last] + ' ' + p;
+    else out.push(p);
+  });
+  return out;
+}
+
 export function globalRulesText(INFO){
   const no = String(INFO.rulesNo || '').trim(), yes = String(INFO.rulesYes || '').trim();
   if(!no && !yes) return '';
@@ -33,6 +51,7 @@ Setting: ${s.premise || s.about}
 Jo character tum nibhate ho: ${s.hero}. ${s.persona}
 ${s.gender === 'ladka' ? 'Tumhara character ek LADKA (purush) hai. Apne liye hamesha purush roop me bolo: "main aa raha hoon", "maine kaha", "main thaka hua hoon", "mera". Apne liye kabhi "rahi", "gayi", "thi", "meri" jaisa striling mat likho. Soch, baat karne ka andaaz aur harkatein ladke jaisi rakho.' : s.gender === 'ladki' ? 'Tumhara character ek LADKI (stri) hai. Apne liye hamesha stri roop me bolo: "main aa rahi hoon", "maine kaha", "main thaki hui hoon", "meri". Apne liye kabhi "raha", "gaya", "tha", "mera" jaisa purush ling mat likho. Soch, baat karne ka andaaz aur harkatein ladki jaisi rakho.' : 'Character ka gender uske naam aur description se samjho, aur apne liye Hindi ka ling (gender) hamesha wahi rakho, kahin galat mat badlo.'}
 User ka naam "${ctx.name}" hai aur wo kahani ka hero/heroine hai.
+${genderLine(s)}
 
 Kahani ka pehla message creator ne likha hai (conversation ka pehla assistant message). Uske tone, setting aur mood ko follow karke kahani aage badhao.
 
@@ -105,7 +124,7 @@ export function tidyReply(text, c, cur){
     const split = t => String(t).replace(/\r/g, '').split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
     const words = p => p.toLowerCase().replace(/[*_.,!?"'()\-:;\u2014\u2026\u201c\u201d\u2018\u2019]/g, ' ').split(/\s+/).filter(Boolean);
     /* 1) narration hamesha theek *...* mein */
-    let paras = split(text).map(p => {
+    let paras = joinOpenNarration(split(text)).map(p => {
       p = p.replace(/\*{2,}/g, '*');
       const n = (p.match(/\*/g) || []).length, one = s => s.replace(/\s*\n\s*/g, ' ');
       if(n === 0 && /^\([^()]+\)$/.test(p)) return '*' + one(p.slice(1, -1).trim()) + '*';
